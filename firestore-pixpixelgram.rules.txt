@@ -1,0 +1,1435 @@
+// NOVO (29 dez 2026): Pixpixelgram REAL — contas com sessão,
+// perfis, posts, gostos, comentários, seguir, guardados,
+// stories, notificações, mensagens e denúncias partilhados
+// entre aparelhos (coleções pixgram* no fim deste ficheiro).
+// Esta versão SUBSTITUI a de 1178 linhas colada a 23 dez.
+// Colar tudo em Firebase Console -> Firestore Database ->
+// Regras -> Publicar. Até colar, o Pixpixelgram real é
+// recusado pelo servidor (permission-denied); o resto do
+// C_A OS continua igual.
+//
+// C_A Shield Firestore rules.
+//
+// Miguel published the 1030-line version (Batches A-C) in the
+// Firebase Console on 14 Dec 2026. THIS revision adds direct
+// friend push and still needs republishing before it is
+// enforced: an accepted friend may `get` the owner's
+// settings/push (unless the owner turned friendPush off) so a
+// friend's message can ring the phone even with the owner's OS
+// off, and the sender of an inbox entry may mark that entry
+// notifiedAt after ringing it. friendPush is OPTIONAL in these
+// rules (absent means on), so writers from before this revision
+// still validate; the toggle writers preserve it. Paste order:
+// rules before or with the friend-push code — until pasted,
+// friend reads of settings/push are refused and senders simply
+// fall back to the inbox + the recipient's OS poller, exactly
+// as before. The Batches A-C notes below are kept for history:
+//
+// Miguel published the 943-line version in the Firebase Console
+// on 14 Dec 2026. That revision was the single rules paste for
+// Batches A-C:
+// - Batch A: group_message entries in the notification inbox
+//   (deterministic id group_message_{groupId}, with groupId and
+//   groupName). Friend-request and direct-message entries keep
+//   exactly their old five-field shape.
+// - Batch B: optional profile fields minecraftName ('' or a
+//   Minecraft name, for the skin-head avatar) and listed (bool,
+//   directory opt-in, default false when absent), plus the
+//   opt-in directory/{uid} collection below.
+// - Batch C: optional preferences field theme
+//   ('dark', 'light' or 'auto'; absent means the surface default).
+// Compatibility: minecraftName, listed and theme are OPTIONAL in
+// these rules, so profile/preference writers from before Batches
+// B/C still validate. Batch A also updates those writers to send
+// the defaults. Directory and group_message are new paths/types
+// current live code does not use. This file is therefore safe to
+// paste before Batch A is published; until it is pasted, only the
+// new group notifications and directory writes are refused.
+//
+// What lives here:
+// - Each user's own data (devices, sync, linked accounts): only that
+//   user can read or write it.
+// - Linked accounts (users/{uid}/linkedAccounts/{usc|pixlet}): the
+//   owner can write them, but only with the validated fields below.
+//   NOTE (honest limit): the rules can check the shape of a link —
+//   allowed keys, types, "verified is bool" — but they CANNOT prove
+//   the second sign-in to USC/Pixlet actually happened. A user with
+//   the Firestore API could write verified: true by hand. Linked
+//   accounts are therefore a claim the site displays, never the thing
+//   that enforces premium. Enforced premium lives only in
+//   premium/{uid} below.
+// - Premium (premium/{uid}): only the admin can write it. The admin
+//   is Miguel's C_A Firebase account (see adminUid() below). His account is
+//   Premium Plus by definition — the highest elevation — and he can
+//   grant or revoke premium for any user. Nobody else can grant
+//   themselves premium: a premium flag written in the user's own
+//   users/{uid} document is never read as premium anywhere.
+// - Wiki reports (users/{uid}/reports/{reportId}): OLD DATA ONLY.
+//   New reports go to the Realtime Database (reports/{pushId}),
+//   because the collection-group query on "reports" needed a
+//   collection-group index the project does not create. Reports
+//   written before the migration stay here, field-validated below,
+//   and the admin can still read them. Reports are never updated —
+//   the owner can delete their own. The wiki itself is NOT in
+//   Firestore: it lives in site/wiki.json in the repository, so
+//   only people with repo write access (Miguel) can add or change
+//   wiki pages.
+// - Access log (users/{uid}/accessLog/{entryId}): the OS writes
+//   one entry per successful sign-in under the user's own area,
+//   validated below (timestamp, device id, method, result — never
+//   a password, token or code). The owner reads their own log on
+//   the account page; the admin reads any user's log with
+//   `admin accesslog <uid>`. No update: an entry is written once
+//   and never edited. The owner may delete their own entries.
+//   Failed sign-ins never reach Firestore (no session yet): they
+//   stay in the local SQLite log on the computer, visible only to
+//   the admin with the `accesslog` command.
+// - Login approval (users/{uid}/loginApprovals/{requestId} and
+//   users/{uid}/settings/security): the per-user 2FA setting and
+//   the pending sign-in requests. The owner turns approval on or
+//   off on the account page (a bool + timestamp, validated
+//   below); the OS reads it after the password sign-in and, when
+//   it is on, creates a pending request (device id + name,
+//   timestamp, status "pending") and waits up to 5 minutes for
+//   the owner to approve or deny it in the notification centre.
+//   Only the owner reads or writes their own setting and
+//   requests — not even the admin may read or approve another
+//   user's requests. A request that times out or is cancelled is
+//   deleted by the OS; a denied request stays as history.
+//   (No TOTP, no authenticator app, no 6-digit codes anywhere.)
+// - Push notifications (users/{uid}/settings/push): when the
+//   owner enables notifications in the app, the app generates a
+//   per-user VAPID keypair in the browser, subscribes with
+//   PushManager, and stores the subscription (endpoint + keys)
+//   and the keypair here. The OS, signed in as the same user,
+//   reads it and sends the Web Push itself when a login approval
+//   is requested or a revoked device tries to sign in — that is
+//   how the alert reaches the phone's notification centre with
+//   the app closed, without a push server. Only the owner writes
+//   it — not even the admin. The private key can only send
+//   pushes to this user's own subscription. ONE deliberate
+//   exception to owner-only reads (direct friend push, Miguel's
+//   choice): an ACCEPTED friend may `get` this document — never
+//   list it — while friendPush is absent or true, so sending a
+//   message can ring the recipient's phone directly even with
+//   the recipient's OS off. Honest trade-off: a friend who can
+//   read this can technically send arbitrary push notifications
+//   to that phone; removing the friendship revokes the read
+//   immediately, and the owner can turn friendPush off in the
+//   profile. A fake "login approval" push approves nothing:
+//   approval only happens in the app on a real pending request.
+// - Security alerts (users/{uid}/securityAlerts/{id}): the OS
+//   records one alert when a revoked device tries to sign in or
+//   a running session is ended by a revocation (type, device id
+//   and name, timestamp — never an IP, never a credential). The
+//   owner reads and dismisses (deletes) their own alerts in the
+//   app/site Shield tab. No update; not even the admin reads
+//   another user's alerts.
+// - Friend/message/group notifications
+//   (users/{uid}/notifications/{id}): the sender always leaves
+//   one inbox entry here. An accepted friend may ALSO push
+//   straight to the recipient (see settings/push above) and then
+//   mark the entry notifiedAt — the only update a sender may
+//   make, changing nothing else — so the recipient's OS poller
+//   does not ring it again. When direct push is off, refused or
+//   impossible (friend requests: not friends yet), the
+//   recipient's own app/OS delivers the entry as before. The deterministic id
+//   (friend_request_{fromUid}, message_{fromUid} or
+//   group_message_{groupId}) means one pending entry per sender
+//   and type — or per group: a repeat overwrites it instead of
+//   piling up. Fields are exactly type, fromUid, fromNick
+//   ('' or a valid @nick), preview ('' for a friend request,
+//   at most 80 characters for a message) and createdAt;
+//   group_message adds exactly groupId and groupName. The owner
+//   may later add only notifiedAt, when
+//   their app/OS has rung the phone, so the two never ring
+//   twice for the same entry. ANTI-SPAM NOTE (honest limit):
+//   any signed-in user can write one capped entry of each type
+//   (and one per group id they name) into another user's inbox,
+//   naming only themselves as the
+//   sender; the owner reads and dismisses (deletes) their own
+//   entries, nobody else can read them, and no other data is
+//   exposed by the write.
+// - Language/theme preference
+//   (users/{uid}/settings/preferences): the per-account default
+//   language ('pt' or 'en') and optional theme ('dark', 'light'
+//   or 'auto', Batch C), validated
+//   below). The owner reads or writes it on the account page,
+//   with the `language` terminal command, or in the desktop
+//   Settings app; the OS reads it at every sign-in and every
+//   cloud sync, and the site reads it when the session starts.
+//   Only the owner reads or writes their own preference — not
+//   even the admin. Portuguese is the default when the setting
+//   was never written, and when it cannot be read (offline, or
+//   the rules not published yet) every surface stays in
+//   Portuguese and nothing blocks.
+// - Remote installs (users/{uid}/pendingInstalls/{appId}): a
+//   signed-in user queues an app install on the site; the OS reads
+//   the queue after login and during sync, installs the app through
+//   the existing App Store path, and deletes the request when it
+//   succeeds (or marks it 'failed'). Only the owner reads or writes
+//   their queue — there is no admin view for install queues, so the
+//   admin gets no read here. The app id must be one of the 15
+//   published store apps; anything else is rejected by the rules
+//   and ignored by the OS. A request may name one device
+//   (targetDeviceId): only that device installs it; without it,
+//   any device may pick the request up, as before.
+// - Installed apps (users/{uid}/installedApps/{appId}_{deviceId}):
+//   one record per app per device, written by the OS when it
+//   installs a store app and removed when the app is uninstalled
+//   on that device. The site reads them to show "Já adicionada"
+//   with the device names, and to offer installing on the other
+//   devices. Only the owner reads or writes their own records —
+//   not even the admin may read them.
+// - Friendships (friendships/{userA_userB}): one document per
+//   friendship, shared by both sides. userA is the requester,
+//   userB the target; status is "pending" until the target
+//   accepts it, then "accepted". The document id is always
+//   userA + "_" + userB, so a request can never be duplicated.
+//   Only the two users in the record may read it; only the
+//   requester may create it (pending, with their own email);
+//   only the target may accept it (pending -> accepted, filling
+//   in their own email and the decision time); either side may
+//   delete it (decline, or remove a friend). Nobody else —
+//   not even the admin — may read or write a friendship. One
+//   narrow exception: a signed-in user may `get` a friendship
+//   document that does not exist (resource == null), which is
+//   how the site, the app and the OS check "is there already a
+//   request between us?" before sending one; listing still only
+//   ever returns records the reader is part of.
+// - Profile (users/{uid}/profile/main): the display name (1-30
+//   characters), bio (up to 200 characters), accent color (one
+//   key of the fixed palette), the tier the writer had when
+//   they wrote it, and the @nick ('' until claimed — see the
+//   nicks registry below). Batch B adds two OPTIONAL fields:
+//   minecraftName ('' or a Minecraft name for the skin-head
+//   avatar) and listed (directory opt-in; absent means false).
+//   Any signed-in user may READ a
+//   profile — friends see each other's names and colors — but
+//   only the owner writes it, and the tier must match the
+//   writer's real tier (computedTier() below, from the verified
+//   linked accounts and the admin grant), so nobody can write
+//   themselves a fake premium tier. The color is only applied
+//   for Premium and Plus profiles; a Starter profile may name a
+//   color, but the site and the OS ignore it until the tier
+//   qualifies.
+// - Nicks (nicks/{nick}): the @nick registry. People are found
+//   by @nick instead of UID — friend requests, the admin
+//   terminal and chat all resolve @nick through this collection.
+//   A nick is lowercase letters, digits and underscores, 3-20
+//   characters, and the document id IS the nick, so uniqueness
+//   is structural: claiming is a create, and creating over an
+//   existing document is an update, which these rules refuse —
+//   a taken nick can never be stolen or overwritten. The site
+//   assigns a nick when an account first shows its profile
+//   (generated from the display name or email, uniquified with
+//   a numeric suffix); the owner may later change it (claim the
+//   new one, delete the old). Any signed-in user may read the
+//   registry — resolving an @nick to a UID is its whole job —
+//   but only the owner may delete their own nick, and nobody
+//   may update a record. NOTE (honest limit): the rules check
+//   that a claim names the claimer's own UID, but the nick in
+//   the profile document is only format-checked — keeping the
+//   profile nick and the registry in sync is the clients' job.
+//
+// There is no activation-token document any more: the 12-token system
+// was removed, and activation is per-device under users/{uid}/devices.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Miguel's C_A Firebase account: the admin. It can write the
+    // admin-only premium records and holds the highest elevation
+    // (Premium Plus). This UID is an identifier, not a secret — the
+    // rules must name it openly for the check to work.
+    function adminUid() {
+      return 'MMfPDwIF21Y7ikGsvHZ43meDVOI2';
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.uid == adminUid();
+    }
+
+    // An accepted friendship between two users, in either
+    // document-id order (friendships/{userA_userB}, userA the
+    // requester). get() is only called after exists(), so a
+    // missing friendship does not error the rule. This is what
+    // gates a friend's read of settings/push for direct friend
+    // push: pending requests and removed friendships read
+    // nothing.
+    function acceptedFriendship(firstUid, secondUid) {
+      let path = /databases/$(database)/documents/friendships/$(firstUid + '_' + secondUid);
+      return exists(path) && get(path).data.status == 'accepted';
+    }
+
+    function isAcceptedFriend(ownerId) {
+      return isSignedIn()
+        && request.auth.uid != ownerId
+        && (acceptedFriendship(ownerId, request.auth.uid)
+          || acceptedFriendship(request.auth.uid, ownerId));
+    }
+
+    // One verified linked account (USC or Pixlet), checked from the
+    // writer's own links. get() is only called after exists(), so a
+    // missing link does not error the rule.
+    function isVerifiedLink(provider) {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid)/linkedAccounts/$(provider);
+      return exists(path) && get(path).data.verified == true;
+    }
+
+    // The writer's active premium grant level, or '' when there is
+    // no grant or it is inactive. get() is only called after
+    // exists(), so a missing grant does not error the rule.
+    function activeGrantLevel() {
+      let path = /databases/$(database)/documents/premium/$(request.auth.uid);
+      return exists(path) && get(path).data.active == true
+        ? get(path).data.level : '';
+    }
+
+    // The writer's real premium tier — the same rules the OS
+    // (admin.compute_premium_tier) and the site (premium.js:
+    // computeTier) use. Plus: the admin UID, or an active 'plus'
+    // grant. Premium: an active 'premium' grant, or 2 verified
+    // linked accounts. Starter: an active 'starter' grant, or 1
+    // verified linked account. Anything else is free. An active
+    // Pixlet premium (premiumUntil) does NOT count: it is a Pixlet
+    // perk, not a C_A one. At most 6 document reads (exists + get
+    // for the two links and the grant), under the 10-read limit.
+    function computedTier() {
+      // Firestore rules functions have no if statements: let
+      // declarations plus a single return with ternaries only.
+      let level = activeGrantLevel();
+      let verified = (isVerifiedLink('usc') ? 1 : 0)
+        + (isVerifiedLink('pixlet') ? 1 : 0);
+      return request.auth.uid == adminUid() || level == 'plus' ? 'plus'
+        : level == 'premium' || verified >= 2 ? 'premium'
+        : level == 'starter' || verified == 1 ? 'starter'
+        : 'free';
+    }
+
+    function validPremiumGrant() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['level', 'active', 'grantedBy', 'grantedAt'])
+        && data.keys().hasAll(['level', 'active', 'grantedBy', 'grantedAt'])
+        && data.level in ['starter', 'premium', 'plus']
+        && data.active is bool
+        && data.grantedBy is string
+        && data.grantedAt is timestamp;
+    }
+
+    // A linked account: only the validated fields, with the right
+    // types. 'verified' must be a boolean (see the note at the top:
+    // the rules check its shape, the verified sign-in flow is what
+    // makes it true in practice).
+    function validLinkedAccount() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['uid', 'email', 'minecraftName', 'points', 'premiumUntil', 'verified', 'linkedAt'])
+        && data.keys().hasAll(['uid', 'verified', 'linkedAt'])
+        && data.uid is string
+        && data.verified is bool
+        && data.linkedAt is timestamp
+        && (!('email' in data) || data.email is string)
+        && (!('minecraftName' in data) || (data.minecraftName is string && data.minecraftName.matches('^[A-Za-z0-9_]{3,16}$')))
+        && (!('points' in data) || data.points is int)
+        && (!('premiumUntil' in data) || data.premiumUntil is int);
+    }
+
+    // A wiki report: only the validated fields, with the right
+    // types. The message is 10–1000 characters, the page id is the
+    // wiki page it was filed against, and createdAt is a timestamp.
+    // NOTE (honest limit): the rules check the shape, not the truth
+    // of the report — a user can file a report about any page id.
+    function validReport() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['pageId', 'message', 'email', 'createdAt'])
+        && data.keys().hasAll(['pageId', 'message', 'email', 'createdAt'])
+        && data.pageId is string
+        && data.pageId.size() >= 1 && data.pageId.size() <= 64
+        && data.message is string
+        && data.message.size() >= 10 && data.message.size() <= 1000
+        && data.email is string
+        && data.createdAt is timestamp;
+    }
+
+    // An access-log entry: only the validated fields, with the
+    // right types. createdAt is a timestamp, deviceId is the
+    // device that signed in, method is 'password' (or
+    // 'password+approval' when login approval was required) and
+    // result is 'ok'. No passwords, tokens or codes are ever
+    // written here.
+    function validAccessLog() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['createdAt', 'deviceId', 'method', 'result'])
+        && data.keys().hasAll(['createdAt', 'deviceId', 'method', 'result'])
+        && data.createdAt is timestamp
+        && data.deviceId is string
+        && data.deviceId.size() >= 1 && data.deviceId.size() <= 128
+        && data.method in ['password', 'password+approval']
+        && data.result in ['ok'];
+    }
+
+    // The sign-in mode setting: only the validated fields.
+    // authMode is OPTIONAL for older writers; when present it is
+    // 'password', 'password-approval' or 'approval-only', and
+    // loginApproval must agree (false only for password mode) so
+    // older clients keep enforcing approval. updatedAt is a
+    // timestamp. Approval-only never mints a Firebase session:
+    // trusted devices resume/unlock by approval, new devices
+    // still prove the password once before becoming trusted.
+    function validSecuritySettings() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['loginApproval', 'updatedAt', 'authMode'])
+        && data.keys().hasAll(['loginApproval', 'updatedAt'])
+        && data.loginApproval is bool
+        && data.updatedAt is timestamp
+        && (!('authMode' in data)
+          || (data.authMode in ['password', 'password-approval',
+                'approval-only']
+            && data.loginApproval == (data.authMode != 'password')));
+    }
+
+    // The per-account language/theme preference: only the
+    // validated fields. language is 'pt' or 'en', updatedAt is
+    // a timestamp, and theme (Batch C) is OPTIONAL so older
+    // language writers still validate; when present it is
+    // 'dark', 'light' or 'auto'. Portuguese and the surface
+    // theme default apply when fields/document are absent.
+    function validPreferences() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['language', 'updatedAt', 'theme'])
+        && data.keys().hasAll(['language', 'updatedAt'])
+        && data.language in ['pt', 'en']
+        && data.updatedAt is timestamp
+        && (!('theme' in data)
+          || data.theme in ['dark', 'light', 'auto']);
+    }
+
+    // The owner's Web Push settings: only the validated fields.
+    // endpoint is the push service URL (https, capped); p256dh
+    // and vapidPublicKey are uncompressed P-256 public keys in
+    // base64url (65 bytes, 87 characters); auth is the
+    // subscription auth secret (16 bytes, 22 characters);
+    // vapidPrivateKey is the JWK "d" of the per-user VAPID
+    // keypair the app generated (32 bytes, 43 characters). The
+    // size windows leave a little room for padding differences
+    // between browsers. enabled is a bool, updatedAt a timestamp.
+    // friendPush is OPTIONAL (direct friend push): absent means
+    // accepted friends may read this document to ring the phone
+    // themselves; false turns that off. Writers preserve it.
+    function validPushSettings() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['endpoint', 'p256dh', 'auth',
+          'vapidPublicKey', 'vapidPrivateKey', 'enabled', 'updatedAt',
+          'friendPush'])
+        && data.keys().hasAll(['endpoint', 'p256dh', 'auth',
+          'vapidPublicKey', 'vapidPrivateKey', 'enabled', 'updatedAt'])
+        && (!('friendPush' in data) || data.friendPush is bool)
+        && data.endpoint is string
+        && data.endpoint.size() >= 12 && data.endpoint.size() <= 2048
+        && data.endpoint.matches('https://.*')
+        && data.p256dh is string
+        && data.p256dh.size() >= 80 && data.p256dh.size() <= 100
+        && data.auth is string
+        && data.auth.size() >= 16 && data.auth.size() <= 32
+        && data.vapidPublicKey is string
+        && data.vapidPublicKey.size() >= 80
+        && data.vapidPublicKey.size() <= 100
+        && data.vapidPrivateKey is string
+        && data.vapidPrivateKey.size() >= 40
+        && data.vapidPrivateKey.size() <= 48
+        && data.enabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // A security alert: only the validated fields. type is one
+    // of the two revoked-device events, deviceId/deviceName are
+    // capped strings (the same caps as login approvals),
+    // createdAt is a timestamp. Never an IP or a credential.
+    function validSecurityAlert() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['type', 'deviceId', 'deviceName',
+          'createdAt'])
+        && data.keys().hasAll(['type', 'deviceId', 'deviceName',
+          'createdAt'])
+        && data.type in ['revoked_device_login',
+          'revoked_device_session_ended', 'site_login_new_device',
+          'revoked_web_device_login']
+        && data.deviceId is string
+        && data.deviceId.size() >= 1 && data.deviceId.size() <= 128
+        && data.deviceName is string
+        && data.deviceName.size() >= 1 && data.deviceName.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // A web (browser) device in the owner's registry: exactly
+    // the five fields. name is the friendly browser name
+    // (editable, 1-60 chars); revoked refuses this browser at
+    // site sign-in; trusted skips the site login-approval wait.
+    // Owner-only like OS devices — not even the admin reads or
+    // revokes another user's browsers.
+    function validWebDevice() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['name', 'createdAt', 'lastSeenAt',
+          'revoked', 'trusted'])
+        && data.keys().hasAll(['name', 'createdAt', 'lastSeenAt',
+          'revoked', 'trusted'])
+        && data.name is string
+        && data.name.size() >= 1 && data.name.size() <= 60
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp
+        && data.revoked is bool
+        && data.trusted is bool;
+    }
+
+    // A friend/message/group notification in the recipient's
+    // inbox: only the validated fields. friend_request and
+    // message keep the old five fields and id type_fromUid.
+    // group_message (Batch A) adds groupId + groupName and its
+    // id is group_message_{groupId}, so one pending entry per
+    // group overwrites instead of piling up. fromUid is the
+    // sender (checked against request.auth.uid in the match);
+    // fromNick is '' or a valid @nick; preview is '' for a
+    // friend request and 1-80 characters for messages.
+    function validNotification() {
+      let data = request.resource.data;
+      return ((data.type in ['friend_request', 'message', 'autobuild']
+            && data.keys().hasOnly(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt'])
+            && data.keys().hasAll(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt']))
+          || (data.type == 'group_message'
+            && data.keys().hasOnly(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt', 'groupId', 'groupName'])
+            && data.keys().hasAll(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt', 'groupId', 'groupName'])
+            && data.groupId is string
+            && data.groupId.size() >= 1
+            && data.groupId.size() <= 128
+            && data.groupId.matches('^[A-Za-z0-9_-]+$')
+            && data.groupName is string
+            && data.groupName.size() >= 1
+            && data.groupName.size() <= 40))
+        && data.fromUid is string
+        && data.fromUid.size() >= 1 && data.fromUid.size() <= 128
+        && data.fromNick is string
+        && (data.fromNick == ''
+          || data.fromNick.matches('^[a-z0-9_]{3,20}$'))
+        && data.preview is string
+        && data.preview.size() <= 80
+        && (data.type != 'friend_request' || data.preview == '')
+        && (data.type == 'friend_request'
+          || data.preview.size() >= 1)
+        && data.createdAt is timestamp;
+    }
+
+    // Marking an inbox entry as rung: the same fields,
+    // unchanged, plus notifiedAt. The owner does this when
+    // their app rang it locally; the SENDER (fromUid) may do
+    // exactly the same after a direct friend push was accepted,
+    // and nothing else — every other field must stay identical,
+    // which is the exact-diff check below. This is what stops
+    // the app, the OS poller and the sender ringing twice for
+    // the same entry. A sender overwriting the entry writes the
+    // base fields again, which clears notifiedAt and rings anew.
+    function validNotificationNotified() {
+      let data = request.resource.data;
+      return ((resource.data.type in ['friend_request', 'message', 'autobuild']
+            && data.keys().hasOnly(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt', 'notifiedAt'])
+            && data.keys().hasAll(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt', 'notifiedAt']))
+          || (resource.data.type == 'group_message'
+            && data.keys().hasOnly(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt', 'groupId', 'groupName',
+              'notifiedAt'])
+            && data.keys().hasAll(['type', 'fromUid', 'fromNick',
+              'preview', 'createdAt', 'groupId', 'groupName',
+              'notifiedAt'])
+            && data.groupId == resource.data.groupId
+            && data.groupName == resource.data.groupName))
+        && data.type == resource.data.type
+        && data.fromUid == resource.data.fromUid
+        && data.fromNick == resource.data.fromNick
+        && data.preview == resource.data.preview
+        && data.createdAt == resource.data.createdAt
+        && data.notifiedAt is timestamp;
+    }
+
+    // A user profile: only the validated fields. displayName is
+    // 1-30 characters, bio is up to 200 characters (may be empty),
+    // accentColor is one key of the fixed accent palette, tier
+    // must be the writer's real tier (computedTier() above) — so
+    // nobody can write themselves a fake premium tier — and nick
+    // is the @nick: '' until claimed, otherwise lowercase letters,
+    // digits and underscores, 3-20 characters. Batch B fields are
+    // OPTIONAL for compatibility with older writers:
+    // minecraftName is '' or a Minecraft name (3-16 letters,
+    // digits, underscores) for the skin-head avatar, and listed
+    // is the directory opt-in bool (absent means false).
+    function validProfile() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['displayName', 'bio',
+            'accentColor', 'tier', 'nick', 'minecraftName',
+            'listed'])
+        && data.keys().hasAll(['displayName', 'bio', 'accentColor',
+            'tier', 'nick'])
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 30
+        && data.bio is string && data.bio.size() <= 200
+        && data.accentColor is string
+        && data.accentColor in ['laranja', 'azul', 'verde', 'roxo',
+            'rosa', 'vermelho', 'amarelo', 'ciano']
+        && data.tier is string && data.tier == computedTier()
+        && data.nick is string
+        && (data.nick == ''
+          || data.nick.matches('^[a-z0-9_]{3,20}$'))
+        && (!('minecraftName' in data)
+          || (data.minecraftName is string
+            && (data.minecraftName == ''
+              || data.minecraftName.matches(
+                '^[A-Za-z0-9_]{3,16}$'))))
+        && (!('listed' in data) || data.listed is bool);
+    }
+
+    // One opt-in directory entry (Batch B): directory/{uid} is
+    // written only when the owner lists themselves, and deleted
+    // when they unlist. Exactly nick, displayName, tier,
+    // minecraftName and updatedAt. The nick must be claimed by
+    // this same account in nicks/{nick}, and tier must be the
+    // writer's real tier, so nobody can list themselves under
+    // another person's @nick or with a fake Premium badge.
+    // Keeping profile.listed and this document in sync is the
+    // client's job; either one alone never lists anyone in a
+    // search that reads only this collection.
+    function validDirectoryEntry(userId) {
+      let data = request.resource.data;
+      let nickPath = /databases/$(database)/documents/nicks/$(data.nick);
+      return data.keys().hasOnly(['nick', 'displayName', 'tier',
+            'minecraftName', 'updatedAt'])
+        && data.keys().hasAll(['nick', 'displayName', 'tier',
+            'minecraftName', 'updatedAt'])
+        && data.nick is string
+        && data.nick.matches('^[a-z0-9_]{3,20}$')
+        && exists(nickPath)
+        && get(nickPath).data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 30
+        && data.tier is string && data.tier == computedTier()
+        && data.minecraftName is string
+        && (data.minecraftName == ''
+          || data.minecraftName.matches('^[A-Za-z0-9_]{3,16}$'))
+        && data.updatedAt is timestamp;
+    }
+
+    // A nick claim: only the validated fields. uid is the
+    // claimer's own UID (checked in the match below, against
+    // request.auth.uid) and createdAt is a timestamp. The nick
+    // itself is the document id, format-checked in the match.
+    function validNickClaim() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['uid', 'createdAt'])
+        && data.keys().hasAll(['uid', 'createdAt'])
+        && data.uid is string
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // A pending login-approval request, as the OS creates it:
+    // device id + name, timestamp, status "pending".
+    function validLoginApproval() {
+      let data = request.resource.data;
+      // source says where the sign-in waits: 'os' (the C_A OS),
+      // 'site' (an untrusted browser) or 'unlock' (a trusted
+      // device resuming a locked session by approval). Optional
+      // so requests
+      // from an older OS still validate; absent means 'os'.
+      return data.keys().hasOnly(['deviceId', 'deviceName', 'createdAt',
+          'status', 'source'])
+        && data.keys().hasAll(['deviceId', 'deviceName', 'createdAt',
+          'status'])
+        && data.deviceId is string
+        && data.deviceId.size() >= 1 && data.deviceId.size() <= 128
+        && data.deviceName is string
+        && data.deviceName.size() >= 1 && data.deviceName.size() <= 128
+        && data.createdAt is timestamp
+        && data.status == 'pending'
+        && (!('source' in data) || data.source in ['os', 'site', 'unlock']);
+    }
+
+    // A decision on a login-approval request, as the site writes
+    // it: the same fields plus decidedAt, with status "approved"
+    // or "denied". The device, name and creation time must be
+    // unchanged — only the decision changes.
+    function validLoginApprovalDecision() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['deviceId', 'deviceName', 'createdAt',
+          'status', 'decidedAt', 'source'])
+        && data.keys().hasAll(['deviceId', 'deviceName', 'createdAt',
+          'status', 'decidedAt'])
+        && data.deviceId == resource.data.deviceId
+        && data.deviceName == resource.data.deviceName
+        && data.createdAt == resource.data.createdAt
+        && (('source' in data) == ('source' in resource.data))
+        && (!('source' in data)
+          || data.source == resource.data.source)
+        && data.status in ['approved', 'denied']
+        && data.decidedAt is timestamp;
+    }
+
+    // A hack warning: only the validated fields, with the right
+    // types. The message is the reporter's words about a hack or a
+    // misbehaving account (10-1000 characters, like reports); the
+    // target UID is optional — empty means the reporter's own
+    // account. No passwords, tokens or codes are ever written here.
+    function validHackWarning() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['targetUid', 'message', 'email', 'createdAt'])
+        && data.keys().hasAll(['targetUid', 'message', 'email', 'createdAt'])
+        && data.targetUid is string
+        && data.targetUid.size() <= 128
+        && data.message is string
+        && data.message.size() >= 10 && data.message.size() <= 1000
+        && data.email is string
+        && data.email.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    // A punishment: only the validated fields, with the right
+    // types. type is 'warn', 'suspend' or 'ban'; reason is 3-500
+    // characters and is always visible to the punished account;
+    // issuedBy is the admin UID; issuedAt is a timestamp; active
+    // is a bool. No expiry — a punishment lasts until the admin
+    // lifts it.
+    function validPunishment() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['type', 'reason', 'issuedBy', 'issuedAt', 'active'])
+        && data.keys().hasAll(['type', 'reason', 'issuedBy', 'issuedAt', 'active'])
+        && data.type in ['warn', 'suspend', 'ban']
+        && data.reason is string
+        && data.reason.size() >= 3 && data.reason.size() <= 500
+        && data.issuedBy is string
+        && data.issuedBy.size() >= 1 && data.issuedBy.size() <= 128
+        && data.issuedAt is timestamp
+        && data.active is bool;
+    }
+
+    // A punishment update keeps the same fixed fields: the admin
+    // may change the type, reason or active flag, but never who
+    // issued it or when — and never add fields.
+    function validPunishmentUpdate() {
+      let data = request.resource.data;
+      return validPunishment()
+        && data.issuedBy == resource.data.issuedBy
+        && data.issuedAt == resource.data.issuedAt;
+    }
+
+    // A friendship: only the validated fields, with the right
+    // types. userA is the requester, userB the target; status is
+    // 'pending' until the target accepts it; emailB starts empty
+    // and is filled in by the target on accept; decidedAt only
+    // exists after the target accepts. The document id is
+    // userA + '_' + userB (checked in the match below).
+    function validFriendship() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['userA', 'userB', 'emailA', 'emailB', 'status', 'createdAt', 'decidedAt'])
+        && data.keys().hasAll(['userA', 'userB', 'emailA', 'emailB', 'status', 'createdAt'])
+        && data.userA is string
+        && data.userA.size() >= 1 && data.userA.size() <= 128
+        && data.userB is string
+        && data.userB.size() >= 1 && data.userB.size() <= 128
+        && data.userA != data.userB
+        && data.emailA is string
+        && data.emailA.size() <= 254
+        && data.emailB is string
+        && data.emailB.size() <= 254
+        && data.status in ['pending', 'accepted']
+        && data.createdAt is timestamp
+        && (!('decidedAt' in data) || data.decidedAt is timestamp);
+    }
+
+    // Accepting a friendship: the target changes only the status
+    // (pending -> accepted), their own email and the decision
+    // time. userA, userB, emailA and createdAt must stay exactly
+    // as they were — the requester can never be swapped.
+    function validFriendshipAccept() {
+      let data = request.resource.data;
+      return validFriendship()
+        && data.status == 'accepted'
+        && data.userA == resource.data.userA
+        && data.userB == resource.data.userB
+        && data.emailA == resource.data.emailA
+        && data.createdAt == resource.data.createdAt
+        && data.decidedAt is timestamp;
+    }
+
+    // A remote install request: only the validated fields, with the
+    // right types. The app id must be one of the 69 published store
+    // apps; 'status' is 'pending' when queued and 'failed' when the
+    // OS could not install it (the site shows the failure, the OS
+    // never re-attempts a failed request). 'targetDeviceId' is
+    // optional: when it is missing, any device may pick the
+    // request up; when present, only that device installs it.
+    function validPendingInstall() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['appId', 'requestedAt', 'status', 'error', 'failedAt', 'targetDeviceId'])
+        && data.keys().hasAll(['appId', 'requestedAt', 'status'])
+        && data.appId in ['codepode', 'calculator', 'games', 'calendar', 'tasks', 'timer', 'stopwatch', 'converter', 'colors', 'text_stats', 'random', 'system', 'images', 'pomodoro', 'paixel', 'memory', 'passwords', 'morse', 'snake', 'notas_rapidas', 'lista_compras', 'habitos', 'diario', 'despesas', 'orcamento', 'moedas', 'bases', 'binario', 'romano', 'percentagens', 'regra_tres', 'imc', 'idade', 'datas', 'fuso', 'uuid', 'nomes', 'dados', 'cara_coroa', 'roleta', 'frase_passe', 'json_format', 'regex', 'markdown', 'maiusculas', 'inverter', 'lorem', 'hash_texto', 'base64', 'codigo_barras', 'ip_local', 'disco', 'agua', 'tabuada', 'flashcards', 'quiz_mat', 'capitais', 'forca', 'adivinha', 'reacao', 'campo_minado', 'grelha2048', 'sudoku', 'desenho', 'piano', 'metronomo', 'nether_coords', 'encantamentos', 'receitas_mc', 'gorjeta', 'desconto', 'combustivel', 'velocidade', 'temperatura', 'geometria', 'pitagoras', 'equacao2', 'media_notas', 'primos', 'fatorial', 'mdc_mmc', 'fracoes', 'tempo_viagem', 'calorias', 'sono', 'bateria', 'conversor_tempo', 'silabas', 'quiz_bandeiras']
+        && data.requestedAt is timestamp
+        && data.status in ['pending', 'failed']
+        && (!('error' in data) || (data.error is string && data.error.size() <= 500))
+        && (!('failedAt' in data) || data.failedAt is timestamp)
+        && (!('targetDeviceId' in data) || (data.targetDeviceId is string && data.targetDeviceId.size() >= 1 && data.targetDeviceId.size() <= 128));
+    }
+
+    // An installed-app record: only the validated fields, with the
+    // right types. One record per (app, device); the document id
+    // is appId + '_' + deviceId (checked in the match below), so
+    // the same app on two devices is two records and the site can
+    // show which devices have it. deviceName is stored with the
+    // record so the site can name the device without a second
+    // read; installedAt is when that device installed the app.
+    function validInstalledApp() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['appId', 'deviceId', 'deviceName', 'installedAt'])
+        && data.keys().hasAll(['appId', 'deviceId', 'deviceName', 'installedAt'])
+        && data.appId in ['codepode', 'calculator', 'games', 'calendar', 'tasks', 'timer', 'stopwatch', 'converter', 'colors', 'text_stats', 'random', 'system', 'images', 'pomodoro', 'paixel', 'memory', 'passwords', 'morse', 'snake', 'notas_rapidas', 'lista_compras', 'habitos', 'diario', 'despesas', 'orcamento', 'moedas', 'bases', 'binario', 'romano', 'percentagens', 'regra_tres', 'imc', 'idade', 'datas', 'fuso', 'uuid', 'nomes', 'dados', 'cara_coroa', 'roleta', 'frase_passe', 'json_format', 'regex', 'markdown', 'maiusculas', 'inverter', 'lorem', 'hash_texto', 'base64', 'codigo_barras', 'ip_local', 'disco', 'agua', 'tabuada', 'flashcards', 'quiz_mat', 'capitais', 'forca', 'adivinha', 'reacao', 'campo_minado', 'grelha2048', 'sudoku', 'desenho', 'piano', 'metronomo', 'nether_coords', 'encantamentos', 'receitas_mc', 'gorjeta', 'desconto', 'combustivel', 'velocidade', 'temperatura', 'geometria', 'pitagoras', 'equacao2', 'media_notas', 'primos', 'fatorial', 'mdc_mmc', 'fracoes', 'tempo_viagem', 'calorias', 'sono', 'bateria', 'conversor_tempo', 'silabas', 'quiz_bandeiras']
+        && data.deviceId is string
+        && data.deviceId.size() >= 1 && data.deviceId.size() <= 128
+        && data.deviceName is string
+        && data.deviceName.size() <= 100
+        && data.installedAt is timestamp;
+    }
+
+    // Remote OS commands queued by the owner's app. Exact safe
+    // allowlist only: no arbitrary shell text can be stored.
+    function validRemoteCommand() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['type','targetDeviceId','status','createdAt','result','completedAt'])
+        && data.keys().hasAll(['type','targetDeviceId','status','createdAt'])
+        && data.type in ['ping','check-updates','lock','sync','install-pending']
+        && data.targetDeviceId is string
+        && data.targetDeviceId.size() >= 1 && data.targetDeviceId.size() <= 128
+        && data.status in ['pending','done','failed']
+        && data.createdAt is timestamp
+        && (!('result' in data) || (data.result is string && data.result.size() <= 500))
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+
+    // ---- Pixpixelgram real (29 dez 2026) ----
+    // Same C_A account (Firebase Auth). Profiles/posts/etc are
+    // shared between devices; only signed-in users read them.
+    // A post photo is a compressed JPEG data URL capped at
+    // 400k characters (Firestore document limit is 1 MiB).
+    function pixgramUsernameOk(u) {
+      return u is string && u.matches('^[a-z0-9_.]{3,20}$');
+    }
+    function pixgramBgOk(bg) {
+      return bg in [
+        'linear-gradient(135deg,#f59e0b,#ec4899)',
+        'linear-gradient(135deg,#0ea5e9,#22c55e)',
+        'linear-gradient(135deg,#7c3aed,#111827)',
+        'linear-gradient(135deg,#22c55e,#84cc16)',
+        'linear-gradient(135deg,#0b5ed7,#12a150)'];
+    }
+    function pixgramProfileUsername() {
+      return get(/databases/$(database)/documents/pixgramProfiles/$(request.auth.uid)).data.username;
+    }
+    function validPixgramProfile(userId) {
+      let data = request.resource.data;
+      let claim = /databases/$(database)/documents/pixgramUsernames/$(data.username);
+      return data.keys().hasOnly(['username', 'displayName', 'bio',
+            'avatarEmoji', 'link', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['username', 'displayName', 'bio',
+            'avatarEmoji', 'link', 'createdAt', 'updatedAt'])
+        && pixgramUsernameOk(data.username)
+        && data.displayName is string
+        && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.bio is string && data.bio.size() <= 200
+        && data.avatarEmoji is string && data.avatarEmoji.size() <= 8
+        && data.link is string && data.link.size() <= 200
+        && (data.link == '' || data.link.matches('^https://.*'))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && existsAfter(claim)
+        && getAfter(claim).data.uid == userId;
+    }
+    function validPixgramPost() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['uid', 'username', 'displayName',
+            'avatarEmoji', 'place', 'caption', 'emoji', 'bg', 'img',
+            'createdAt'])
+        && data.keys().hasAll(['uid', 'username', 'displayName',
+            'avatarEmoji', 'place', 'caption', 'emoji', 'bg', 'img',
+            'createdAt'])
+        && data.uid == request.auth.uid
+        && data.username == pixgramProfileUsername()
+        && data.displayName is string && data.displayName.size() <= 40
+        && data.avatarEmoji is string && data.avatarEmoji.size() <= 8
+        && data.place is string && data.place.size() <= 60
+        && data.caption is string && data.caption.size() <= 500
+        && data.emoji is string && data.emoji.size() <= 8
+        && pixgramBgOk(data.bg)
+        && data.img is string && data.img.size() <= 400000
+        && (data.img == ''
+            || data.img.matches('^data:image/jpeg;base64,.*'))
+        && data.createdAt is timestamp;
+    }
+
+    // Each user may only read/write their own data, including their
+    // devices subcollection. Nobody can read or write another user's
+    // devices, even if they know the other user's UID.
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+
+      // AutoBuild conversation (admin only): only AutoBuild sends
+      // summaries / authorization requests; Miguel approves or
+      // rejects via status. Nobody else sees this conversation.
+      match /autobuildMessages/{messageId} {
+        allow read, create: if isOwner(userId) && isAdmin()
+          && request.resource.data.keys().hasOnly(['text','kind','proposalId','status','createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.kind in ['resumo','autorizacao']
+          && request.resource.data.status in ['pendente','aprovado','rejeitado'];
+        allow update: if isOwner(userId) && isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','decidedAt'])
+          && request.resource.data.status in ['aprovado','rejeitado'];
+        allow delete: if isOwner(userId) && isAdmin();
+      }
+
+      // Muse channel (admin only, only Miguel): two-way private
+      // conversation between Miguel and Muse (C_A AI). Miguel writes
+      // from="miguel"; Muse replies from="muse" in his own signed-in
+      // session (saved login, normal 2FA/Shield) — no token, password
+      // or backdoor in the repo. Nobody else sees this conversation.
+      match /museMessages/{messageId} {
+        allow read, create: if isOwner(userId) && isAdmin()
+          && request.resource.data.keys().hasOnly(['text','from','status','createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.from in ['miguel','muse']
+          && request.resource.data.status in ['pendente','lido','respondido'];
+        allow update: if isOwner(userId) && isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','decidedAt'])
+          && request.resource.data.status in ['lido','respondido'];
+        allow delete: if isOwner(userId) && isAdmin();
+      }
+
+      match /devices/{deviceId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Web (browser) devices: the owner's browsers, registered
+      // at site sign-in. Owner-only, exact validated shape. A
+      // new browser always starts unrevoked and untrusted — the
+      // create rule refuses a device born trusted/revoked, so
+      // trust only ever comes from an approval or the owner's
+      // own Shield action. (Honest limit: the site gate is an
+      // interface gate — the Firebase session exists behind it;
+      // these rules stay owner-only either way.)
+      match /webDevices/{deviceId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && validWebDevice()
+          && request.resource.data.revoked == false
+          && request.resource.data.trusted == false;
+        allow update: if isOwner(userId) && validWebDevice();
+        allow delete: if isOwner(userId);
+      }
+
+      match /sync/{documentId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Verified USC / Pixlet links. The owner writes them; the
+      // rules only allow the validated shape above.
+      match /linkedAccounts/{provider} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && provider in ['usc', 'pixlet']
+          && validLinkedAccount();
+        allow delete: if isOwner(userId);
+      }
+
+      // Wiki reports — OLD DATA ONLY. New reports go to the
+      // Realtime Database (reports/{pushId}); this block covers
+      // reports written before the migration. The owner writes
+      // their own reports (validated shape above) and can delete
+      // them; the admin can read every user's reports.
+      // No update: a report is filed once and never edited.
+      match /reports/{reportId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && validReport();
+        allow delete: if isOwner(userId);
+      }
+
+      // Access log. The OS writes one entry per successful
+      // sign-in under the user's own area (validated shape
+      // above). The owner reads their own log; the admin reads
+      // any user's log so `admin accesslog <uid>` works. No
+      // update: an entry is written once and never edited. The
+      // owner may delete their own entries.
+      match /accessLog/{entryId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && validAccessLog();
+        allow delete: if isOwner(userId);
+      }
+
+      // Hack warnings — OLD DATA ONLY. New warnings go to the
+      // Realtime Database (hackWarnings/{pushId}); this block
+      // covers warnings written before the migration. The reporter
+      // writes their own warning (validated shape above) and can
+      // delete it; the admin can read every user's warnings.
+      // No update: a warning is filed once and never edited.
+      match /hackWarnings/{warningId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && validHackWarning();
+        allow delete: if isOwner(userId);
+      }
+
+      // Login-approval 2FA setting. Only the owner reads or
+      // writes it; the OS only reads it, never changes it.
+      match /settings/security {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && validSecuritySettings();
+        allow delete: if isOwner(userId);
+      }
+
+      // Per-account language preference. Only the owner reads or
+      // writes it; the OS reads it at sign-in and sync, the site
+      // reads it when the session starts. Not even the admin may
+      // read or change another user's language.
+      match /settings/preferences {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && validPreferences();
+        allow delete: if isOwner(userId);
+      }
+
+      // Web Push settings (subscription + per-user VAPID
+      // keypair). Only the owner writes it — not even the admin.
+      // The OS reads it signed in as the owner to send the push
+      // itself. Direct friend push exception: an accepted
+      // friend may GET this one document (never list) while
+      // friendPush is absent or true, so their message can ring
+      // this phone with the owner's OS off. Removing the
+      // friendship or turning friendPush off revokes that read
+      // immediately.
+      match /settings/push {
+        allow get: if isOwner(userId)
+          || (resource != null
+            && resource.data.get('friendPush', true) == true
+            && isAcceptedFriend(userId));
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && validPushSettings();
+        allow delete: if isOwner(userId);
+      }
+
+      // Security alerts (revoked-device attempts). The OS
+      // creates them signed in as the owner; the owner reads and
+      // dismisses (deletes) their own. No update, and not even
+      // the admin reads another user's alerts.
+      match /securityAlerts/{alertId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && validSecurityAlert();
+        allow delete: if isOwner(userId);
+      }
+
+      // Friend/message notification inbox. The sender (signed
+      // in, naming only themselves, never writing into their
+      // own inbox) creates or overwrites the one deterministic
+      // entry for their type; the owner reads, dismisses
+      // (deletes) and marks entries rung (notifiedAt only). The
+      // sender may also mark their own sent entry rung after a
+      // direct friend push (notifiedAt only, exact diff in
+      // validNotificationNotified). Nobody else reads an inbox
+      // — not even the admin. See the anti-spam note at the top
+      // of this file.
+      match /notifications/{notificationId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isSignedIn()
+          && request.auth.uid != userId
+          && request.resource.data.fromUid == request.auth.uid
+          && notificationId ==
+            (request.resource.data.type == 'group_message'
+              ? 'group_message_'
+                + request.resource.data.get('groupId', '')
+              : request.resource.data.type + '_'
+                + request.resource.data.fromUid)
+          && validNotification();
+        allow create, update: if isOwner(userId) && isAdmin()
+          && request.resource.data.type == 'autobuild'
+          && request.resource.data.fromUid == userId
+          && notificationId == 'autobuild_' + userId
+          && validNotification();
+        allow update: if isOwner(userId)
+          && validNotificationNotified();
+        allow update: if isSignedIn()
+          && request.auth.uid != userId
+          && resource.data.fromUid == request.auth.uid
+          && validNotificationNotified();
+        allow delete: if isOwner(userId);
+      }
+
+      // Profile (display name, bio, accent color, tier, @nick),
+      // at users/{userId}/profile/main — the extra segment is
+      // what makes it a document at all (users/{userId}/profile
+      // alone names a collection, which is why profile saves
+      // always failed before 14 Dec 2026). Any signed-in user
+      // may read a profile — friends see each other's names and
+      // colors. Only the owner writes it, and the tier must
+      // match the writer's real tier (validProfile checks it
+      // against computedTier()), so a fake premium tier is
+      // refused. The owner may delete their own profile.
+      match /profile/main {
+        allow read: if isSignedIn();
+        allow create, update: if isOwner(userId) && validProfile();
+        allow delete: if isOwner(userId);
+      }
+
+      // Login-approval requests. The OS creates a pending request
+      // after the password sign-in; the owner approves or denies
+      // it in the notification centre. Only the owner reads,
+      // creates, decides or deletes their own requests — nobody
+      // else, not even the admin, may read or approve them.
+      match /loginApprovals/{requestId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && validLoginApproval();
+        allow update: if isOwner(userId) && validLoginApprovalDecision();
+        allow delete: if isOwner(userId);
+      }
+
+      // Remote installs queued on the site. The owner writes them;
+      // the OS reads them after login and during sync, installs the
+      // app through the existing App Store path, and deletes the
+      // request when it succeeds (or marks it failed). No admin read:
+      // there is no admin view for install queues, and nobody else
+      // needs to see another user's queue.
+      match /pendingInstalls/{appId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && validPendingInstall();
+        allow delete: if isOwner(userId);
+      }
+
+      // Installed apps: one record per (app, device), written by
+      // the OS when it installs a store app and removed when the
+      // app is uninstalled on that device. Only the owner reads,
+      // writes or deletes their own records — the site reads them
+      // to show "Já adicionada" with the device names, and nobody
+      // else, not even the admin, may read them.
+      match /remoteCommands/{commandId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && validRemoteCommand()
+          && request.resource.data.status == 'pending';
+        allow update: if isOwner(userId) && validRemoteCommand()
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.targetDeviceId == resource.data.targetDeviceId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /installedApps/{recordId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && validInstalledApp()
+          && recordId == request.resource.data.appId + '_' + request.resource.data.deviceId;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Premium grants: readable by the user they belong to (and the
+    // admin), writable only by the admin. Nobody can grant premium
+    // to themselves.
+    match /premium/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update: if isAdmin() && validPremiumGrant();
+      // Delete needs no field validation: there is no new document.
+      allow delete: if isAdmin();
+    }
+
+    // Punishments: one record per punished user. The owner can
+    // read their own punishment (the reason is never secret from
+    // the punished account); the admin reads all of them. Only
+    // the admin can create, update or delete a punishment — a
+    // punished user can never write their own record. The OS is
+    // the real gate for OS sign-in; these rules are the gate for
+    // who can write punishments.
+    match /punishments/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAdmin() && validPunishment();
+      allow update: if isAdmin() && validPunishmentUpdate();
+      allow delete: if isAdmin();
+    }
+
+    // Friendships: one document per friendship, shared by both
+    // sides. Only the two users in the record may read it. Only
+    // the requester (userA) may create it, pending, with the
+    // document id userA + '_' + userB; only the target (userB)
+    // may accept it, pending -> accepted; either side may delete
+    // it. Nobody else — not even the admin — may read or write
+    // a friendship.
+    //
+    // Read is split into get and list on purpose: before sending
+    // a request, the clients check whether a friendship already
+    // exists by getting both directions' documents. When the
+    // document does not exist, resource is null, and a single
+    // `allow read` dereferencing resource.data denied that check
+    // — adding friends always failed. So a signed-in user may
+    // get a friendship document that does not exist (learning
+    // only that it does not exist), while listing still only
+    // ever returns records the reader is part of.
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn()
+        && (resource == null
+            || request.auth.uid == resource.data.userA
+            || request.auth.uid == resource.data.userB);
+      allow list: if isSignedIn()
+        && (request.auth.uid == resource.data.userA
+            || request.auth.uid == resource.data.userB);
+      allow create: if isSignedIn()
+        && request.auth.uid == request.resource.data.userA
+        && friendshipId == request.resource.data.userA + '_' + request.resource.data.userB
+        && request.resource.data.status == 'pending'
+        && validFriendship();
+      allow update: if isSignedIn()
+        && request.auth.uid == resource.data.userB
+        && resource.data.status == 'pending'
+        && validFriendshipAccept();
+      allow delete: if isSignedIn()
+        && (request.auth.uid == resource.data.userA
+            || request.auth.uid == resource.data.userB);
+    }
+
+    // The @nick registry: nicks/{nick} = {uid, createdAt}. Any
+    // signed-in user may read it — resolving an @nick to a UID
+    // (friend requests, the admin terminal, chat) and checking
+    // whether a nick is free are its whole job. Claiming is a
+    // create naming your own UID, with the nick format enforced
+    // on the document id. There is deliberately NO update rule:
+    // creating over an existing document counts as an update in
+    // Firestore, so a taken nick can never be overwritten or
+    // stolen — the claim is simply refused. Only the owner may
+    // delete their nick (that is how changing nicks frees the
+    // old one).
+    match /nicks/{nick} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && nick.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.uid == request.auth.uid
+        && validNickClaim();
+      allow delete: if isSignedIn()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    // The opt-in @nick directory (Batch B): directory/{uid}
+    // exists only while the owner chooses to be findable.
+    // Any signed-in user may search/read it; only the owner
+    // creates, updates or deletes their own entry, and
+    // validDirectoryEntry ties it to their claimed @nick and
+    // real tier. Unlisting deletes the document.
+    match /directory/{userId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isOwner(userId)
+        && validDirectoryEntry(userId);
+      allow delete: if isOwner(userId);
+    }
+
+    // Pixpixelgram: username registry. Existence may be checked
+    // before registering (get only, never list); claiming is a
+    // create naming your own UID, no update, owner may delete
+    // (username change frees the old one).
+    match /pixgramUsernames/{username} {
+      allow get: if true;
+      allow create: if isSignedIn()
+        && pixgramUsernameOk(username)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt is timestamp;
+      allow delete: if isSignedIn()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    // Pixpixelgram profiles: signed-in users read, owner writes
+    // (username must be claimed by the owner, checked above).
+    match /pixgramProfiles/{userId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isOwner(userId)
+        && validPixgramProfile(userId);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Pixpixelgram posts + likes + comments. Signed-in users
+    // read; the author creates/deletes their own post; likes
+    // are one document per user; comments are the author's to
+    // delete. The admin may delete any post/comment (reports).
+    match /pixgramPosts/{postId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && validPixgramPost();
+      allow delete: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      match /likes/{likeUid} {
+        allow get, list: if isSignedIn();
+        allow create: if isOwner(likeUid)
+          && request.resource.data.keys().hasOnly(['uid', 'username', 'createdAt'])
+          && request.resource.data.keys().hasAll(['uid', 'username', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.username == pixgramProfileUsername()
+          && request.resource.data.createdAt is timestamp;
+        allow delete: if isOwner(likeUid);
+      }
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'username', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['uid', 'username', 'text', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.username == pixgramProfileUsername()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt is timestamp;
+        allow delete: if isSignedIn()
+          && (resource.data.uid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Pixpixelgram follows: one document follower_following.
+    match /pixgramFollows/{followId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['follower', 'following', 'createdAt'])
+        && request.resource.data.keys().hasAll(['follower', 'following', 'createdAt'])
+        && request.resource.data.follower == request.auth.uid
+        && request.resource.data.following is string
+        && request.resource.data.following != request.auth.uid
+        && followId == request.resource.data.follower + '_' + request.resource.data.following
+        && request.resource.data.createdAt is timestamp;
+      allow delete: if isSignedIn()
+        && resource.data.follower == request.auth.uid;
+    }
+
+    // Pixpixelgram saved posts: private to the owner.
+    match /pixgramSaves/{saveId} {
+      allow get, list: if isSignedIn()
+        && resource.data.uid == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'postId', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'postId', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.postId is string
+        && saveId == request.resource.data.uid + '_' + request.resource.data.postId
+        && request.resource.data.createdAt is timestamp;
+      allow delete: if isSignedIn()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    // Pixpixelgram stories (client shows the last 24 h).
+    match /pixgramStories/{storyId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'avatarEmoji', 'emoji', 'bg', 'text', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'username', 'avatarEmoji', 'emoji', 'bg', 'text', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username == pixgramProfileUsername()
+        && request.resource.data.avatarEmoji is string
+        && request.resource.data.avatarEmoji.size() <= 8
+        && request.resource.data.emoji is string
+        && request.resource.data.emoji.size() <= 8
+        && pixgramBgOk(request.resource.data.bg)
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 120
+        && request.resource.data.createdAt is timestamp;
+      allow delete: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Pixpixelgram notifications: sender creates one capped
+    // entry naming only themselves; recipient reads, marks
+    // read (only that field) and deletes.
+    match /pixgramNotifications/{notificationId} {
+      allow get, list: if isSignedIn()
+        && resource.data.toUid == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['toUid', 'fromUid', 'fromUsername', 'type', 'postId', 'text', 'read', 'createdAt'])
+        && request.resource.data.keys().hasAll(['toUid', 'fromUid', 'fromUsername', 'type', 'postId', 'text', 'read', 'createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.fromUsername == pixgramProfileUsername()
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.type in ['like', 'comment', 'follow', 'message']
+        && request.resource.data.postId is string
+        && request.resource.data.postId.size() <= 128
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 120
+        && request.resource.data.read == false
+        && request.resource.data.createdAt is timestamp;
+      allow update: if isSignedIn()
+        && resource.data.toUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if isSignedIn()
+        && resource.data.toUid == request.auth.uid;
+    }
+
+    // Pixpixelgram direct messages: a chat between exactly two
+    // users (id is the two UIDs sorted); only they read/write.
+    match /pixgramChats/{chatId} {
+      allow get: if isSignedIn()
+        && (resource == null
+            || request.auth.uid in resource.data.participants);
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['participants', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['participants', 'createdAt', 'updatedAt'])
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants[0] < request.resource.data.participants[1]
+        && chatId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/pixgramChats/$(chatId)).data.participants;
+        allow create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/pixgramChats/$(chatId)).data.participants
+          && request.resource.data.keys().hasOnly(['uid', 'username', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['uid', 'username', 'text', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.username == pixgramProfileUsername()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt is timestamp;
+      }
+    }
+
+    // Pixpixelgram reports: any signed-in user reports a post;
+    // only the admin reads/deletes them.
+    match /pixgramReports/{reportId} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['reporterUid', 'postId', 'reason', 'createdAt'])
+        && request.resource.data.keys().hasAll(['reporterUid', 'postId', 'reason', 'createdAt'])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.postId is string
+        && request.resource.data.postId.size() <= 128
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 1
+        && request.resource.data.reason.size() <= 300
+        && request.resource.data.createdAt is timestamp;
+      allow read, delete: if isAdmin();
+    }
+  }
+}

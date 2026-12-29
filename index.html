@@ -60,11 +60,12 @@ dialog input,dialog textarea,dialog select{width:100%;padding:12px;border:1px so
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,deleteUser} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import {getFirestore,collection,doc,getDoc,getDocs,addDoc,setDoc,deleteDoc,updateDoc,query,where,orderBy,limit,onSnapshot,serverTimestamp,writeBatch,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import {getDatabase,ref as rtdbRef,push as rtdbPush,onValue,query as rtdbQuery,orderByKey,limitToLast,get as rtdbGet} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 
 // Public web-app identifiers (same Firebase project as the C_A OS
 // account); security is enforced by Auth + Firestore rules.
 const firebaseConfig={"apiKey": "AIzaSyA6F4G0yVFWNEaynsfDBM9qVbPWqc0bzrM", "authDomain": "pixelcloudarchive.firebaseapp.com", "databaseURL": "https://pixelcloudarchive-default-rtdb.europe-west1.firebasedatabase.app/", "projectId": "pixelcloudarchive", "storageBucket": "pixelcloudarchive.firebasestorage.app", "messagingSenderId": "587541372480", "appId": "1:587541372480:web:f4ec190efcf9ebf9e189a5"};
-const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),rtdb=getDatabase(app);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const baseUrl=()=>location.origin+location.pathname;
@@ -129,7 +130,7 @@ window.doAuth=async mode=>{const err=$('#aerr'),btn=$('#ago');err.textContent=''
   $('#authDlg').close();
  }catch(e){fail(e,err)}finally{btn.disabled=false}};
 function onboarding(prefill=''){const d=$('#authDlg');
- d.innerHTML=`<h2>👋 Cria o teu perfil Pixpixelgram</h2><p class="muted">Sessão iniciada com a conta C_A. Escolhe o nome que as pessoas vão ver e seguir.</p>
+ d.innerHTML=`<h2>👋 Cria o teu perfil Pixpixelgram</h2><p class="muted">Sessão iniciada com a conta C_A. Escolhe o nome que as pessoas vão ver e seguir — pode ser diferente do teu @nick C_A. Depois, no teu perfil, podes associar os dois perfis (opcional) para mostrar que são da mesma pessoa. As mensagens diretas serão as mesmas aqui e nas Mensagens C_A.</p>
  <label>Nome de utilizador<input id="ouser" maxlength="20" value="${esc(prefill)}" placeholder="ex.: cao_atrevido"></label>
  <label>Nome a mostrar<input id="oname" maxlength="40" placeholder="O teu nome"></label>
  <label>Emoji do perfil<input id="oemoji" maxlength="8" value="👤"></label>
@@ -174,6 +175,133 @@ window.doEditProfile=async()=>{const err=$('#eerr');err.textContent='';
   }else await setDoc(doc(db,'pixgramProfiles',me.uid),prof);
   myProfile={uid:me.uid,...prof};$('#authDlg').close();authArea();drawSide();location.hash='#/perfil/'+encodeURIComponent(username);route();
  }catch(e){fail(e,err)}};
+
+
+/* ---------- Mensagens + Perfis unificados PixPixelGram = C_A ----------
+   Uma só conversa direta por par de pessoas: as mensagens novas
+   vivem na Realtime Database em chat/dm/{uidA_uidB}/messages, a
+   mesma caixa das Mensagens C_A (só os dois participantes leem/
+   escrevem, pelas regras RTDB). Enviar daqui aparece lá em tempo
+   real e vice-versa, em qualquer aparelho com a mesma conta. O
+   histórico antigo pixgramChats continua a ser lido e fundido na
+   mesma conversa. Grupos/canal geral e o canal privado do Miguel
+   são só das Mensagens C_A e nunca entram aqui.
+   Perfis associados, não iguais: mesma conta, @nick C_A e username
+   PixPixelGram podem ser diferentes. Associar é opt-in, fica na
+   área privada da conta e, se o link deste perfil estiver livre,
+   também como link público para o perfil C_A; o distintivo
+   público garantido usa profileLinks quando as regras novas forem
+   coladas (o código já tenta e não finge se for recusado).
+   Bloquear/privacidade são controlos das duas apps (escondem e
+   recusam), aplicados pelo cliente — as regras atuais não apagam
+   a caixa partilhada. Denunciar só o admin lê. */
+// PIXUNIFY-PURE-START
+function pixConvId(uidA,uidB){return [uidA,uidB].sort().join('_')}
+function pixMergeMessages(primary,legacy){const byKey=new Map();
+ for(const message of [...(legacy||[]),...(primary||[])]){if(!message||!message.from||!message.text)continue;
+  const key=message.source+':'+message.pushId;if(!byKey.has(key))byKey.set(key,message)}
+ return [...byKey.values()].sort((a,b)=>{const ta=Date.parse(a.createdAt)||0,tb=Date.parse(b.createdAt)||0;
+  if(ta!==tb)return ta-tb;return a.pushId<b.pushId?-1:a.pushId>b.pushId?1:0})}
+function pixCaMarkerUrl(nick){return 'https://jeronymusanonymus.github.io/caoatrevido_os/app/#perfil-'+nick}
+function pixMarkerNick(link){const m=typeof link==='string'&&link.match(/^https:\/\/jeronymusanonymus\.github\.io\/caoatrevido_os\/app\/#perfil-([a-z0-9_]{3,20})$/);return m?m[1]:''}
+function pixLinkState(input){const caNick=(input&&input.caNick)||'',pixUsername=(input&&input.pixUsername)||'';
+ if(!pixUsername)return 'sem-perfil-pixpixelgram';if(!caNick)return 'sem-nick-ca';
+ if(input.optIn&&input.savedNick===caNick&&input.savedUsername===pixUsername)return 'associado';
+ if(input.optIn)return 'associacao-desatualizada';return 'nao-associado'}
+function pixCanMessage(input){if(!input||input.blocked)return false;
+ if(input.privacy==='ninguem-novo'&&!input.hasHistory)return false;
+ if(input.privacy==='so-amigos')return Boolean(input.isFriend);
+ return Boolean(input.isFriend||input.hasPixProfile)}
+// PIXUNIFY-PURE-END
+const CA_APP_URL='https://jeronymusanonymus.github.io/caoatrevido_os/app/';
+let caProfile=null,caFriends=[],pixLink={linked:false,caNick:'',pixUsername:'',messagePrivacy:'todos',blocked:[],publicBadge:false,loaded:false};
+const pixIsBlocked=uid=>pixLink.blocked.includes(uid);
+async function loadPixUnify(){if(!me)return;
+ try{const [caSnap,ownSnap,fA,fB]=await Promise.all([
+   getDoc(doc(db,'users',me.uid,'profile','main')),
+   getDoc(doc(db,'users',me.uid,'sync','pixpixelgram')),
+   getDocs(query(collection(db,'friendships'),where('userA','==',me.uid))),
+   getDocs(query(collection(db,'friendships'),where('userB','==',me.uid)))]);
+  caProfile=caSnap.exists()?caSnap.data():null;
+  const own=ownSnap.exists()?ownSnap.data():{};
+  pixLink={linked:own.linked===true,caNick:own.caNick||'',pixUsername:own.pixUsername||'',
+   messagePrivacy:['so-amigos','ninguem-novo'].includes(own.messagePrivacy)?own.messagePrivacy:'todos',
+   blocked:Array.isArray(own.blocked)?own.blocked.filter(u=>typeof u==='string'):[],
+   publicBadge:false,loaded:true};
+  const friendUids=new Set();
+  fA.docs.forEach(d=>{if(d.data().status==='accepted')friendUids.add(d.data().userB)});
+  fB.docs.forEach(d=>{if(d.data().status==='accepted')friendUids.add(d.data().userA)});
+  caFriends=[];
+  for(const uid of friendUids){try{const p=await getDoc(doc(db,'users',uid,'profile','main'));
+   const data=p.exists()?p.data():{};caFriends.push({uid,nick:data.nick||'',displayName:data.displayName||''})}catch(e){}}
+  try{const badge=await getDoc(doc(db,'profileLinks',me.uid));
+   pixLink.publicBadge=badge.exists()&&badge.data().pixUsername===myName()}catch(e){}
+ }catch(e){console.warn(e);pixLink.loaded=true}
+ drawSide();if(!$('#profileView').hidden)route(true)}
+async function savePixLink(patch){const next={...pixLink,...patch};
+ await setDoc(doc(db,'users',me.uid,'sync','pixpixelgram'),{linked:next.linked===true,
+  caNick:next.caNick||'',pixUsername:next.pixUsername||'',messagePrivacy:next.messagePrivacy||'todos',
+  blocked:next.blocked||[],updatedAt:new Date().toISOString()});pixLink={...next,loaded:true}}
+window.pixAssociate=async()=>{const nick=caProfile?.nick||'';
+ if(!myProfile||!/^[a-z0-9_]{3,20}$/.test(nick)){alert('Precisas de perfil PixPixelGram e de @nick C_A guardado para associar.');return}
+ try{await savePixLink({linked:true,caNick:nick,pixUsername:myName()});
+  let note='';
+  if(!myProfile.link||pixMarkerNick(myProfile.link)){const marker=pixCaMarkerUrl(nick);
+   if(myProfile.link!==marker){await setDoc(doc(db,'pixgramProfiles',me.uid),
+     {username:myProfile.username,displayName:myProfile.displayName,bio:myProfile.bio||'',
+      avatarEmoji:myProfile.avatarEmoji||'👤',link:marker,createdAt:myProfile.createdAt,updatedAt:serverTimestamp()});
+    myProfile={...myProfile,link:marker}}
+   note=' Quem abrir este perfil vê o link para o teu perfil C_A.'}
+  else note=' O link deste perfil já está ocupado e não lhe mexemos: associação visível para ti nos dois lados; distintivo público quando as regras novas forem coladas.';
+  try{await setDoc(doc(db,'profileLinks',me.uid),{caNick:nick,pixUsername:myName(),linkedAt:serverTimestamp()});
+   pixLink.publicBadge=true;note=' Distintivo público ativo nos dois perfis.'}catch(e){}
+  alert(`Associado: @${nick} (C_A) ↔ @${myName()} (PixPixelGram). Nomes, fotos e bios continuam independentes.`+note);
+  route(true)}catch(e){fail(e)}};
+window.pixUnlink=async()=>{try{await savePixLink({linked:false});
+  try{await deleteDoc(doc(db,'profileLinks',me.uid))}catch(e){}
+  pixLink.publicBadge=false;
+  if(myProfile&&pixMarkerNick(myProfile.link)){await setDoc(doc(db,'pixgramProfiles',me.uid),
+    {username:myProfile.username,displayName:myProfile.displayName,bio:myProfile.bio||'',
+     avatarEmoji:myProfile.avatarEmoji||'👤',link:'',createdAt:myProfile.createdAt,updatedAt:serverTimestamp()});
+   myProfile={...myProfile,link:''}}
+  alert('Desassociado. As conversas continuam as mesmas; só deixa de se mostrar que os perfis são da mesma pessoa.');
+  route(true)}catch(e){fail(e)}};
+window.pixBlock=async(uid,blocked)=>{if(blocked&&!confirm('Bloquear esta pessoa? A conversa fica escondida aqui e nas Mensagens C_A.'))return;
+ try{await savePixLink({blocked:blocked?[...new Set([...pixLink.blocked,uid])]:pixLink.blocked.filter(u=>u!==uid)});
+  $('#box').close();drawFeed();drawSide();route(true)}catch(e){fail(e)}};
+window.pixReportUser=async uid=>{const reason=prompt('Porque denuncias esta pessoa? (só o admin lê)');
+ if(!reason?.trim())return;
+ try{await addDoc(collection(db,'pixgramReports'),{reporterUid:me.uid,postId:('perfil:'+uid).slice(0,128),
+   reason:reason.trim().slice(0,300),createdAt:serverTimestamp()});
+  alert('Denúncia enviada. Obrigado — só o admin a lê.')}catch(e){fail(e)}};
+window.pixPrivacy=async value=>{try{await savePixLink({messagePrivacy:value});
+  alert('Privacidade guardada na tua conta — vale aqui e nas Mensagens C_A. É aplicada pelas apps, não é uma garantia das regras do servidor.')}
+ catch(e){fail(e)}};
+function pixAssocHtml(prof,isMe){
+ const marker=pixMarkerNick(prof.link);
+ let html='';
+ if(marker)html+=`<p>🔗 Perfil C_A associado: <a href="${esc(pixCaMarkerUrl(marker))}" target="_blank" rel="noopener">@${esc(marker)}</a> <span class="muted small">(a mesma pessoa; os perfis podem ser diferentes)</span></p>`;
+ if(isMe){const state=pixLinkState({caNick:caProfile?.nick||'',pixUsername:myName(),optIn:pixLink.linked,
+    savedNick:pixLink.caNick,savedUsername:pixLink.pixUsername});
+  html+=`<div class="card" style="margin:12px 0"><h3>🔗 Conta C_A</h3>
+   <p class="muted small">As tuas conversas diretas são as mesmas aqui e nas Mensagens C_A, em tempo real, em qualquer aparelho com esta conta. Associar os perfis é opcional: mostra que @${esc(caProfile?.nick||'—')} (C_A) e @${esc(myName())} (PixPixelGram) são a mesma pessoa, sem obrigar nome, foto ou bio iguais.</p>
+   <p role="status">${state==='associado'?'✅ Perfis associados'+(pixLink.publicBadge?' · distintivo público ativo.':marker?' · link público neste perfil.':' · visível para ti; distintivo público à espera das regras novas.')
+     :state==='sem-nick-ca'?'Guarda um @nick no perfil C_A para poderes associar.'
+     :state==='associacao-desatualizada'?'Um dos nomes mudou — associa outra vez para atualizar.'
+     :'Perfis ainda não associados. Ninguém vê que são da mesma pessoa até associares.'}</p>
+   <div class="pactions">${state==='associado'
+     ?'<button class="ghost" onclick="pixUnlink()">Desassociar perfis</button>'
+     :'<button class="primary" onclick="pixAssociate()">Associar perfis</button>'}
+    <a class="ghost" style="text-decoration:none" href="${CA_APP_URL}#mensagens" target="_blank" rel="noopener">Abrir Mensagens C_A</a></div>
+   <label>Quem me pode mandar mensagens diretas novas
+    <select onchange="pixPrivacy(this.value)" aria-label="Quem me pode mandar mensagens diretas novas">
+     <option value="todos" ${pixLink.messagePrivacy==='todos'?'selected':''}>Amigos C_A e pessoas com perfil PixPixelGram</option>
+     <option value="so-amigos" ${pixLink.messagePrivacy==='so-amigos'?'selected':''}>Só amigos C_A aceites</option>
+     <option value="ninguem-novo" ${pixLink.messagePrivacy==='ninguem-novo'?'selected':''}>Ninguém novo (só conversas que já existem)</option>
+    </select></label>
+   ${pixLink.blocked.length?`<p class="muted small">${pixLink.blocked.length} pessoa(s) bloqueada(s) — desbloqueia no perfil dessa pessoa ou nas Mensagens C_A (Perfil).</p>`:''}
+   </div>`}
+ return html}
 
 /* ---------- dados reais ---------- */
 function stopListeners(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[]}
@@ -231,7 +359,7 @@ function drawFeed(){const f=searchText.toLowerCase();
   <p class="muted">Usa a mesma conta do C_A OS, ou cria uma nova.</p>
   <button class="primary" onclick="openAuth('login')">Entrar</button>
   <button class="ghost" onclick="openAuth('register')">Criar conta</button></div>`;return}
- const list=posts.filter(p=>!f||(p.username+' '+p.caption+' '+(p.place||'')).toLowerCase().includes(f));
+ const list=posts.filter(p=>!pixIsBlocked(p.uid)).filter(p=>!f||(p.username+' '+p.caption+' '+(p.place||'')).toLowerCase().includes(f));
  $('#feed').innerHTML=list.length?list.map(postCard).join('')
   :`<div class="card"><h2>${f?'Nada encontrado 🔎':'Ainda não há publicações 📸'}</h2>
     <p class="muted">${f?'Tenta outra pesquisa.':'Sê a primeira pessoa a publicar — carrega no ➕ e a tua foto aparece para toda a gente com sessão iniciada.'}</p></div>`}
@@ -242,7 +370,7 @@ function drawStories(){const el=$('#stories');if(!me){el.innerHTML='';return}
 function drawSide(){const el=$('#sideBox');if(!el)return;
  if(!me){el.innerHTML=`<h3>👤 A tua conta</h3><p class="muted">Entra com a conta C_A para publicar, seguir pessoas e mandar mensagens.</p>
   <button class="primary" onclick="openAuth()">Entrar</button>`;return}
- const others=profiles.filter(p=>p.uid!==me.uid).slice(0,6);
+ const others=profiles.filter(p=>p.uid!==me.uid&&!pixIsBlocked(p.uid)).slice(0,6);
  el.innerHTML=`<div style="display:flex;gap:12px;align-items:center">
   <a class="avatar" href="${myName()?'#/perfil/'+encodeURIComponent(myName()):'#'}">${esc(myProfile?.avatarEmoji||'👤')}</a>
   <div>${myName()?plink(myName()):'<b>Sem perfil ainda</b>'}<br><span class="muted">${esc(myProfile?.displayName||me.email||'')}</span><br>
@@ -341,30 +469,61 @@ window.notify=async()=>{if(needProfile())return;
   :'<p class="muted">Sem notificações ainda. Publica uma foto e segue pessoas!</p>'));
  const unread=notifs.filter(n=>!n.read);
  if(unread.length){try{const batch=writeBatch(db);unread.forEach(n=>batch.update(doc(db,'pixgramNotifications',n.id),{read:true}));await batch.commit()}catch(e){console.warn(e)}}};
-let chatUnsub=null,chatWith=null;
-window.messages=()=>{if(needProfile())return;const others=profiles.filter(p=>p.uid!==me.uid);
- show('<h2>✉️ Mensagens</h2>'+(others.length?others.map(p=>`<div class="sug"><a class="avatar" href="#/perfil/${encodeURIComponent(p.username)}" onclick="box.close()">${esc(p.avatarEmoji||'👤')}</a>
-  ${plink(p.username)}<button onclick="openChat('${p.uid}','${esc(p.username)}')">Conversar</button></div>`).join('')
-  :'<p class="muted">Ainda não há outras pessoas para conversar.</p>'))};
-window.openChat=async(uid,username)=>{chatWith={uid,username};
- const id=[me.uid,uid].sort().join('_');
- try{const ref=doc(db,'pixgramChats',id),snap=await getDoc(ref);
-  if(!snap.exists())await setDoc(ref,{participants:[me.uid,uid].sort(),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
- }catch(e){fail(e);return}
- show(`<h2>✉️ ${plink(username)}</h2><div class="chatlog" id="chatlog">A carregar…</div>
- <form class="comment" onsubmit="return sendMsg(event)"><input id="msg" maxlength="500" placeholder="Mensagem…"><button>Enviar</button></form>`);
- if(chatUnsub)chatUnsub();
- chatUnsub=onSnapshot(query(collection(db,'pixgramChats',id,'messages'),orderBy('createdAt','asc'),limit(100)),
-  s=>{const el=$('#chatlog');if(!el)return;
-   el.innerHTML=s.docs.length?s.docs.map(d=>{const m=d.data();
-    return `<div class="${m.uid===me.uid?'me':''}"><span class="bubble">${esc(m.text)}</span></div>`}).join('')
-    :'<p class="muted">Diz olá! 👋</p>';el.scrollTop=el.scrollHeight},
-  e=>fail(e))};
-window.sendMsg=e=>{e.preventDefault();const i=$('#msg'),text=i.value.trim();if(!text||!chatWith)return false;i.value='';
- const id=[me.uid,chatWith.uid].sort().join('_');
- addDoc(collection(db,'pixgramChats',id,'messages'),{uid:me.uid,username:myName(),text,createdAt:serverTimestamp()})
-  .then(()=>notifyUser(chatWith.uid,'message','','mandou-te uma mensagem ✉️'))
-  .catch(err=>fail(err));return false};
+let chatUnsub=null,chatLegacyUnsub=null,chatWith=null,chatPrimary=[],chatLegacy=[];
+function drawChat(){const el=$('#chatlog');if(!el)return;
+ const msgs=pixMergeMessages(chatPrimary,chatLegacy);
+ el.innerHTML=msgs.length?msgs.map(m=>`<div class="${m.from===me.uid?'me':''}"><span class="bubble">${esc(m.text)}</span></div>`).join('')
+  :'<p class="muted">Diz olá! 👋 Esta conversa é a mesma nas Mensagens C_A.</p>';
+ el.scrollTop=el.scrollHeight;
+ const st=$('#chatstatus');if(st)st.textContent=navigator.onLine
+  ?'Ligado · tempo real com as Mensagens C_A':'Sem ligação · sincroniza quando a ligação voltar'}
+window.messages=async()=>{if(!me){openAuth();return}
+ const pixOthers=profiles.filter(p=>p.uid!==me.uid&&!pixIsBlocked(p.uid));
+ const pixUids=new Set(pixOthers.map(p=>p.uid));
+ const caOnly=caFriends.filter(f=>!pixUids.has(f.uid)&&!pixIsBlocked(f.uid));
+ const rows=[
+  ...pixOthers.map(p=>({uid:p.uid,label:'@'+p.username,sub:(p.displayName||'')+' · PixPixelGram'+(pixMarkerNick(p.link)?' · C_A @'+pixMarkerNick(p.link):''),emoji:p.avatarEmoji||'👤',username:p.username})),
+  ...caOnly.map(f=>({uid:f.uid,label:f.nick?'@'+f.nick:(f.displayName||'Amigo C_A'),sub:'Amigo C_A (sem perfil PixPixelGram) · mesma conversa',emoji:'💬',username:f.nick||f.displayName||'amigo'}))];
+ show('<h2>✉️ Mensagens</h2><p class="muted small" role="status">As mesmas conversas diretas das Mensagens C_A, em tempo real. Grupos e canal geral são só de lá.</p>'+
+  (rows.length?rows.map(r=>`<div class="sug"><span class="avatar" aria-hidden="true">${esc(r.emoji)}</span>
+   <span><b>${esc(r.label)}</b><br><small class="muted">${esc(r.sub)}</small><br><small class="muted" id="prev-${esc(r.uid)}"></small></span>
+   <button onclick="openChat('${r.uid}','${esc(r.username)}')" aria-label="Conversar com ${esc(r.label)}">Conversar</button></div>`).join('')
+  :'<p class="muted">Ainda não há ninguém para conversar. Convida um amigo: partilha o link do teu perfil ou pede-lhe para criar conta C_A/PixPixelGram — não há contactos inventados.</p>'));
+ for(const r of rows){try{const snap=await rtdbGet(rtdbQuery(rtdbRef(rtdb,'chat/dm/'+pixConvId(me.uid,r.uid)+'/messages'),orderByKey(),limitToLast(1)));
+   const v=snap.val(),el=document.getElementById('prev-'+r.uid);
+   if(el&&v){const last=Object.values(v)[0];el.textContent=(last.from===me.uid?'Tu: ':'')+last.text}}catch(e){}}};
+window.openChat=async(uid,username)=>{
+ if(pixIsBlocked(uid)){alert('Bloqueaste esta pessoa. Desbloqueia no perfil dela para voltar a falar.');return}
+ const isFriend=caFriends.some(f=>f.uid===uid),hasPix=profiles.some(p=>p.uid===uid);
+ if(!pixCanMessage({isFriend,hasPixProfile:hasPix,blocked:false,privacy:pixLink.messagePrivacy,hasHistory:false})){
+  alert('A tua privacidade de mensagens não permite abrir esta conversa nova. Muda-a no teu perfil, em Conta C_A.');return}
+ chatWith={uid,username};chatPrimary=[];chatLegacy=[];
+ const id=pixConvId(me.uid,uid);
+ show(`<h2>✉️ ${esc(username)}</h2><p class="muted small" id="chatstatus" role="status" aria-live="polite"></p>
+ <div class="chatlog" id="chatlog" role="log" aria-live="polite" aria-label="Conversa">A carregar…</div>
+ <form class="comment" onsubmit="return sendMsg(event)"><label class="visually-hidden" for="msg" style="position:absolute;left:-9999px">Mensagem</label><input id="msg" maxlength="500" placeholder="Mensagem…" autocomplete="off"><button>Enviar</button></form>
+ <p><button class="ghost" onclick="pixBlock('${uid}',true)">Bloquear</button>
+ <button class="ghost" onclick="pixReportUser('${uid}')">Denunciar</button></p>`);
+ if(chatUnsub)chatUnsub();if(chatLegacyUnsub)chatLegacyUnsub();
+ chatUnsub=onValue(rtdbQuery(rtdbRef(rtdb,'chat/dm/'+id+'/messages'),orderByKey(),limitToLast(100)),
+  snap=>{const v=snap.val()||{};chatPrimary=Object.entries(v)
+    .filter(([,m])=>m&&typeof m.text==='string'&&typeof m.from==='string')
+    .map(([pushId,m])=>({pushId,from:m.from,text:m.text,createdAt:m.createdAt||'',source:'ca'}));drawChat()},
+  e=>{const st=$('#chatstatus');if(st)st.textContent='Não foi possível ligar à conversa partilhada. Verifica a ligação.'});
+ chatLegacyUnsub=onSnapshot(query(collection(db,'pixgramChats',id,'messages'),orderBy('createdAt','asc'),limit(100)),
+  snap=>{chatLegacy=snap.docs.map(d=>{const m=d.data();return{pushId:d.id,from:m.uid,text:m.text,
+    createdAt:m.createdAt?.toDate?m.createdAt.toDate().toISOString():'',source:'pixpixelgram-antigo'}});drawChat()},
+  ()=>{chatLegacy=[];drawChat()})};
+window.sendMsg=e=>{e.preventDefault();const i=$('#msg'),text=i.value.trim();if(!text||!chatWith)return false;
+ if(pixIsBlocked(chatWith.uid)){alert('Bloqueaste esta pessoa.');return false}
+ i.value='';const target=chatWith;
+ rtdbPush(rtdbRef(rtdb,'chat/dm/'+pixConvId(me.uid,target.uid)+'/messages'),
+   {from:me.uid,text,createdAt:new Date().toISOString()})
+  .then(async()=>{notifyUser(target.uid,'message','','mandou-te uma mensagem ✉️');
+   try{await setDoc(doc(db,'users',target.uid,'notifications','message_'+me.uid),
+     {type:'message',fromUid:me.uid,fromNick:/^[a-z0-9_]{3,20}$/.test(caProfile?.nick||'')?caProfile.nick:'',
+      preview:text.slice(0,80),createdAt:serverTimestamp()})}catch(err){}})
+  .catch(err=>{i.value=text;fail(err)});return false};
 
 /* ---------- perfis / posts / rotas ---------- */
 function showView(name){for(const id of['homeView','profileView','postView'])document.getElementById(id).hidden=id!==name}
@@ -389,11 +548,14 @@ async function viewProfile(u){const pv=$('#profileView');showView('profileView')
   <div><h2 style="margin:0">@${esc(u)}</h2><b>${esc(prof.displayName||u)}</b>
   <div class="stats"><span><b>${minePosts.length}</b>posts</span><span><b>${followers.size}</b>seguidores</span><span><b>${followingQ.size}</b>a seguir</span></div></div></div>
   <p>${esc(prof.bio||'')}</p>
+  ${pixAssocHtml(prof,isMe)}
   ${prof.link?`<p>🔗 <a href="${esc(prof.link)}" target="_blank" rel="noopener">${esc(prof.link)}</a></p>`:''}
   <p class="muted" style="word-break:break-all">Link deste perfil: ${esc(profileUrl(u))}</p>
   <div class="pactions">${isMe?'<button class="primary" onclick="editProfile()">✏️ Editar perfil</button>'
    :`<button class="primary" onclick="followUid('${prof.uid}','${esc(u)}')">${following.has(prof.uid)?'A seguir ✓':'Seguir'}</button>
-     <button class="ghost" onclick="openChat('${prof.uid}','${esc(u)}')">✉️ Mensagem</button>`}
+     <button class="ghost" onclick="openChat('${prof.uid}','${esc(u)}')">✉️ Mensagem</button>
+     <button class="ghost" onclick="pixBlock('${prof.uid}',${pixIsBlocked(prof.uid)?'false':'true'})">${pixIsBlocked(prof.uid)?'Desbloquear':'Bloquear'}</button>
+     <button class="ghost" onclick="pixReportUser('${prof.uid}')">Denunciar</button>`}
   <button class="ghost" onclick="copyProfile('${esc(u)}')">🔗 Copiar link</button>
   <button class="ghost" onclick="shareProfile('${esc(u)}')">↗️ Partilhar perfil</button></div></div>
   ${minePosts.length?`<div class="pgrid">${minePosts.map(p=>`<a href="#/post/${encodeURIComponent(p.id)}" title="${esc(p.caption)}" style="${p.img?`background-image:url(${p.img})`:`background:${esc(p.bg||GRADS[0])}`}">${p.img?'':esc(p.emoji||'📸')}</a>`).join('')}</div>`
@@ -416,13 +578,13 @@ window.addEventListener('hashchange',()=>route());
 
 /* ---------- arranque ---------- */
 onAuthStateChanged(auth,async user=>{me=user;myProfile=null;posts=[];profiles=[];stories=[];notifs=[];
- following=new Set();saved=new Set();likesMap={};commentsMap={};stopListeners();banner('');
- if(chatUnsub){chatUnsub();chatUnsub=null}
+ following=new Set();saved=new Set();likesMap={};commentsMap={};stopListeners();banner('');caProfile=null;caFriends=[];pixLink={linked:false,caNick:'',pixUsername:'',messagePrivacy:'todos',blocked:[],publicBadge:false,loaded:false};
+ if(chatUnsub){chatUnsub();chatUnsub=null}if(chatLegacyUnsub){chatLegacyUnsub();chatLegacyUnsub=null}
  if(!user){authArea();drawSide();drawStories();route();return}
  try{const snap=await getDoc(doc(db,'pixgramProfiles',user.uid));
   if(snap.exists())myProfile={uid:user.uid,...snap.data()};
  }catch(e){fail(e)}
- authArea();startListeners();drawSide();route();
+ authArea();startListeners();drawSide();route();void loadPixUnify();
  if(!myProfile){let prefill='';
   try{const ca=await getDoc(doc(db,'users',user.uid,'profile','main'));
    if(ca.exists()&&ca.data().nick)prefill=ca.data().nick}catch(e){}

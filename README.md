@@ -7,10 +7,13 @@ A rede social de fotos da **C_A Studios** — agora **real e partilhada entre ap
 - **Publicações reais:** foto (comprimida no aparelho antes de enviar) ou fundo em gradiente + emoji, legenda e local. Aparecem no feed de toda a gente com sessão iniciada, em tempo real (Firestore).
 - **Cenas reais:** gostos (um por pessoa, duplo clique na foto), comentários, seguir/deixar de seguir com contagens reais, guardar, stories de 24 h, notificações (gostos/comentários/seguidores/mensagens), mensagens diretas entre duas pessoas, pesquisa de pessoas/posts e denúncia de publicações (só o admin lê as denúncias e pode apagar posts/comentários).
 - **Privacidade:** só quem tem sessão iniciada lê feed/perfis/posts. Mensagens só os dois participantes leem. Guardados são privados. Nada de posts/gostos falsos — os números são os reais.
+- **Mensagens = Mensagens C_A (29 dez 2026):** a conversa direta com cada pessoa é a mesma aqui e nas Mensagens C_A, em tempo real e em qualquer aparelho com a mesma conta (Realtime Database `chat/dm/<uidA_uidB>`, só os dois participantes). O histórico antigo `pixgramChats` continua visível, fundido na mesma conversa. Amigos C_A sem perfil PixPixelGram também aparecem nas Mensagens daqui. Grupos/canal geral são só das Mensagens C_A.
+- **Perfis associados, não iguais:** no teu perfil podes associar (opt-in, desassociável) o @nick C_A e o username PixPixelGram — nome, foto e bio continuam independentes. Sem associar, ninguém vê que são da mesma pessoa.
+- **Controlos:** bloquear e denunciar pessoas, e escolher quem te pode mandar mensagens novas (vale nos dois lados). Honesto: bloquear/privacidade são aplicados pelas apps; as regras atuais não apagam a caixa partilhada.
 
 ## ⚠️ Passo obrigatório do Miguel (uma vez)
 
-As coleções novas (`pixgramProfiles`, `pixgramPosts`, …) só funcionam depois de colar as regras novas no Firebase:
+As coleções novas (`pixgramProfiles`, `pixgramPosts`, …) só funcionam depois de colar as regras novas no Firebase (já coladas a 29 dez 2026; as mensagens unificadas não precisam de regras novas — só o distintivo público de perfis associados usa a coleção `profileLinks` das regras seguintes, preparadas em partes para o telemóvel):
 
 1. Firebase Console → projeto do C_A → **Firestore Database → Regras**.
 2. Apagar tudo e colar o conteúdo completo de **`firestore-pixpixelgram.rules.txt`** (neste repo; 1435 linhas, substitui a versão de 1178 linhas).

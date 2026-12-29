@@ -18,16 +18,24 @@ nav.mobile{display:none}dialog{border:0;border-radius:24px;width:min(560px,94vw)
 dialog input,dialog textarea,dialog select{width:100%;padding:12px;border:1px solid #ddd;border-radius:12px;margin:7px 0 13px;font:inherit}
 .primary{background:#0095f6;color:#fff;border:0;border-radius:12px;padding:12px 18px;font-weight:850;cursor:pointer}.ghost{border:1px solid #ddd;background:#fff;border-radius:12px;padding:12px 18px;cursor:pointer}
 .stats{display:flex;gap:22px;margin:12px 0}.stats b{display:block;font-size:19px}
+.plink{color:inherit;text-decoration:none;font-weight:800}.plink:hover{text-decoration:underline}
+.phead a.avatar,.sug a.avatar{text-decoration:none}
+.profilecard{background:#fff;border:1px solid #e5e5e5;border-radius:20px;padding:22px;margin:4px 0 18px}
+.profilecard .bigava{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font-size:52px;background:#eef2ff}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pgrid a{aspect-ratio:1;border-radius:14px;display:grid;place-items:center;font-size:52px;color:#fff;text-shadow:0 6px 22px #0006;text-decoration:none;background-size:cover;background-position:center}
+.pactions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.backlink{display:inline-block;margin:2px 0 14px;color:#0095f6;font-weight:800;text-decoration:none}
 @media(max-width:860px){main{grid-template-columns:minmax(0,600px)}aside{display:none}nav.mobile{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e5e5e5;justify-content:space-around;padding:10px;z-index:9}nav.mobile button{border:0;background:none;font-size:25px;cursor:pointer}}
 </style></head><body>
 <header><div class="logo">Pix<span>pixelgram</span></div><div><button class="iconbtn" onclick="openCreate()" title="Criar">➕</button><button class="iconbtn" onclick="notify()" title="Notificações">♡<span class="badge" id="nbadge">3</span></button><button class="iconbtn" onclick="messages()" title="Mensagens">✉️</button></div></header>
-<main><section><div class="stories" id="stories"></div><div id="feed"></div></section>
-<aside><div class="side"><div style="display:flex;gap:12px;align-items:center"><div class="avatar">🐶</div><div><b>cao_atrevido</b><br><span class="muted">C_A Studios</span></div></div>
+<main><section><div id="homeView"><div class="stories" id="stories"></div><div id="feed"></div></div><div id="profileView" hidden></div><div id="postView" hidden></div></section>
+<aside><div class="side"><div style="display:flex;gap:12px;align-items:center"><a class="avatar" href="#/perfil/cao_atrevido" title="Ver o meu perfil">🐶</a><div><a class="plink" href="#/perfil/cao_atrevido">cao_atrevido</a><br><span class="muted">C_A Studios</span><br><button class="ghost" style="padding:5px 10px;margin-top:6px" onclick="copyProfile('cao_atrevido')">🔗 Copiar o meu link</button></div></div>
 <div class="stats"><span><b id="nposts">0</b>posts</span><span><b id="nfollow">128</b>a seguir</span><span><b>1 024</b>seguidores</span></div>
 <input id="search" placeholder="🔎 Pesquisar pessoas e posts…"><h3>Sugestões para ti</h3><div id="sugs"></div></div>
 <div class="ad"><small>PUBLICIDADE · C_A STUDIOS</small><h2>💻 C_A OS</h2><p>Rápido, bonito e com Minecraft integrado. Grátis.</p><a href="https://jeronymusanonymus.github.io/caoatrevido_os/">Descobrir →</a></div>
 <p class="muted" style="font-size:13px">Os teus posts, gostos e comentários ficam guardados neste aparelho.</p></aside></main>
-<nav class="mobile"><button onclick="scrollTo({top:0,behavior:'smooth'})">🏠</button><button onclick="document.querySelector('#search')?.focus();alert('Usa a pesquisa no topo do feed no telemóvel: escreve e prime Enter.')">🔎</button><button onclick="openCreate()">➕</button><button onclick="notify()">♡</button><button onclick="profile()">🐶</button></nav>
+<nav class="mobile"><button onclick="scrollTo({top:0,behavior:'smooth'})">🏠</button><button onclick="document.querySelector('#search')?.focus();alert('Usa a pesquisa no topo do feed no telemóvel: escreve e prime Enter.')">🔎</button><button onclick="openCreate()">➕</button><button onclick="notify()">♡</button><button onclick="location.hash='#/perfil/cao_atrevido'">🐶</button></nav>
 
 <dialog id="create"><h2>➕ Nova publicação</h2><label>Foto (opcional)<input type="file" id="cfile" accept="image/*"></label>
 <label>Ou escolhe um fundo<select id="cbg"><option value="linear-gradient(135deg,#f59e0b,#ec4899)">🌅 Pôr do sol</option><option value="linear-gradient(135deg,#0ea5e9,#22c55e)">🌊 Oceano</option><option value="linear-gradient(135deg,#7c3aed,#111827)">🌌 Noite</option><option value="linear-gradient(135deg,#22c55e,#84cc16)">🌿 Natureza</option></select></label>
@@ -43,32 +51,82 @@ let mine=[];try{mine=JSON.parse(localStorage.pixgramPosts||'[]')}catch(e){}
 let liked=new Set(JSON.parse(localStorage.pixgramLiked||'[]')),saved=new Set(JSON.parse(localStorage.pixgramSaved||'[]')),following=new Set(JSON.parse(localStorage.pixgramFollowing||'[]'));
 let extraComments={};try{extraComments=JSON.parse(localStorage.pixgramComments||'{}')}catch(e){}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PROFILES={
+cao_atrevido:{ava:'🐶',name:'C_A Studios',bio:'C_A OS · C_A Launcher · Pixlet. O PC velho ganha vida 💻⛏️',followers:1024,following:128,link:'https://jeronymusanonymus.github.io/caoatrevido_os/',linkLabel:'jeronymusanonymus.github.io/caoatrevido_os'},
+pixel_fan:{ava:'🎮',name:'Pixel Fan',bio:'Minecraft, Hub C_A e FPS a sério 🎮',followers:342,following:210},
+'misha.makes':{ava:'🎨',name:'Misha Makes',bio:'Pixel art e desenhos todos os dias 🎨',followers:518,following:164},
+hub_ca:{ava:'🌀',name:'Hub C_A',bio:'Os portais do C_A Launcher para os servidores 🌀',followers:764,following:12,link:'https://github.com/JeronymusAnonymus/C_A-Launcher',linkLabel:'C_A Launcher no GitHub'},
+wiki_ca:{ava:'📺',name:'Wiki C_A',bio:'Vídeos e guias do C_A OS 📺',followers:289,following:8,link:'https://jeronymusanonymus.github.io/caoatrevido_os/wiki.html',linkLabel:'Wiki do C_A OS'},
+loja_pixlet:{ava:'🛍️',name:'Loja Pixlet',bio:'Apps grátis do ecossistema C_A 🛍️',followers:431,following:20}};
+const profileOf=u=>PROFILES[u]||{ava:'👤',name:u,bio:'Perfil Pixpixelgram',followers:0,following:0};
+const baseUrl=()=>location.origin+location.pathname;
+const profileUrl=u=>baseUrl()+'#/perfil/'+encodeURIComponent(u);
+const postUrl=id=>baseUrl()+'#/post/'+encodeURIComponent(id);
+const plink=u=>`<a class="plink" href="#/perfil/${encodeURIComponent(u)}">${esc(u)}</a>`;
+async function copyText(t,msg){try{await navigator.clipboard.writeText(t);alert(msg)}catch(e){prompt('Copia o link:',t)}}
+function copyProfile(u){copyText(profileUrl(u),'Link do perfil copiado! 🔗 '+profileUrl(u))}
+async function shareProfile(u){const url=profileUrl(u);try{await navigator.share({title:'@'+u+' · Pixpixelgram',url})}catch(e){copyText(url,'Link do perfil copiado! 🔗')}}
 function posts(){return[...mine,...seed]}
 function saveAll(){localStorage.pixgramLiked=JSON.stringify([...liked]);localStorage.pixgramSaved=JSON.stringify([...saved]);localStorage.pixgramFollowing=JSON.stringify([...following]);localStorage.pixgramComments=JSON.stringify(extraComments)}
 function draw(filter=''){const f=filter.toLowerCase();const list=posts().filter(p=>!f||(p.user+p.cap).toLowerCase().includes(f));
 document.querySelector('#nposts').textContent=mine.length+seed.length;document.querySelector('#nfollow').textContent=128+following.size;
 document.querySelector('#feed').innerHTML=list.length?list.map(p=>{const cs=[...p.comments,...(extraComments[p.id]||[])];return `<article class="post">
-<div class="phead"><div class="avatar">${p.ava}</div><div><b>${esc(p.user)}</b><small>${esc(p.place||'Pixpixelgram')}</small></div>
+<div class="phead"><a class="avatar" href="#/perfil/${encodeURIComponent(p.user)}" title="Ver perfil de ${esc(p.user)}">${p.ava}</a><div>${plink(p.user)}<br><small>${esc(p.place||'Pixpixelgram')}</small></div>
 ${p.user!=='cao_atrevido'?`<button class="follow ${following.has(p.user)?'on':''}" onclick="follow('${esc(p.user)}')">${following.has(p.user)?'A seguir':'Seguir'}</button>`:''}</div>
 <div class="photo" ondblclick="like('${p.id}',true)" style="${p.img?`background-image:url(${p.img})`:`background:${p.bg}`}">${p.img?'':p.emoji}</div>
 <div class="actions"><button onclick="like('${p.id}')">${liked.has(p.id)?'❤️':'🤍'}</button><button onclick="document.getElementById('ci-${p.id}').focus()">💬</button><button onclick="share('${p.id}')">↗️</button><button class="save" onclick="savePost('${p.id}')">${saved.has(p.id)?'🔖':'🏷️'}</button></div>
-<div class="body"><b>${p.likes+(liked.has(p.id)?1:0)} gostos</b><p><b>${esc(p.user)}</b> ${esc(p.cap)}</p>
-${cs.map(c=>`<p><b>${esc(c[0])}</b> ${esc(c[1])}</p>`).join('')}
+<div class="body"><b>${p.likes+(liked.has(p.id)?1:0)} gostos</b><p>${plink(p.user)} ${esc(p.cap)}</p>
+${cs.map(c=>`<p>${plink(c[0])} ${esc(c[1])}</p>`).join('')}
 <form class="comment" onsubmit="return comment(event,'${p.id}')"><input id="ci-${p.id}" placeholder="Adiciona um comentário…"><button>Publicar</button></form></div></article>`}).join(''):'<p class="muted">Nada encontrado. Tenta outra pesquisa.</p>'}
 function like(id,onlyOn){if(onlyOn&&liked.has(id))return;liked.has(id)?liked.delete(id):liked.add(id);saveAll();draw(document.querySelector('#search').value)}
 function savePost(id){saved.has(id)?saved.delete(id):saved.add(id);saveAll();draw(document.querySelector('#search').value)}
-function follow(u){following.has(u)?following.delete(u):following.add(u);saveAll();draw(document.querySelector('#search').value);drawSugs()}
+function follow(u){following.has(u)?following.delete(u):following.add(u);saveAll();draw(document.querySelector('#search').value);drawSugs();if(!document.getElementById('profileView').hidden)route()}
 function comment(e,id){e.preventDefault();const i=document.getElementById('ci-'+id);if(!i.value.trim())return false;(extraComments[id]=extraComments[id]||[]).push(['cao_atrevido',i.value.trim()]);saveAll();draw(document.querySelector('#search').value);return false}
-async function share(id){const url=location.href.split('#')[0]+'#'+id;try{await navigator.share({title:'Pixpixelgram',url})}catch(e){await navigator.clipboard?.writeText(url);alert('Link copiado! 📋')}}
+async function share(id){const url=postUrl(id);try{await navigator.share({title:'Pixpixelgram',url})}catch(e){await navigator.clipboard?.writeText(url);alert('Link copiado! 📋')}}
 const stories=[['cao_atrevido','🐶'],['pixel_fan','🎮'],['misha.makes','🎨'],['hub_ca','🌀'],['wiki_ca','📺'],['loja_pixlet','🛍️']];
-document.querySelector('#stories').innerHTML=stories.map(s=>`<button class="story" onclick="story('${s[0]}','${s[1]}')"><div class="ring"><div>${s[1]}</div></div>${s[0]}</button>`).join('');
+document.querySelector('#stories').innerHTML=stories.map(s=>`<a class="story" href="#/perfil/${encodeURIComponent(s[0])}" style="text-decoration:none;color:inherit"><div class="ring"><div>${s[1]}</div></div>${s[0]}</a>`).join('');
 function show(html){const b=document.querySelector('#box');b.innerHTML=html+'<p><button class="ghost" onclick="box.close()">Fechar</button></p>';b.showModal()}
 function story(u,e){show(`<div style="text-align:center"><div style="font-size:110px">${e}</div><h2>${u}</h2><p class="muted">Story de hoje · Pixpixelgram</p></div>`)}
-function notify(){document.querySelector('#nbadge').style.display='none';show('<h2>♡ Notificações</h2><p>❤️ <b>pixel_fan</b> gostou da tua publicação.</p><p>💬 <b>misha.makes</b> comentou: “Muito fixe!”</p><p>➕ <b>hub_ca</b> começou a seguir-te.</p>')}
-function messages(){show(`<h2>✉️ Mensagens</h2><p><b>pixel_fan</b><br><span class="muted">O Hub ficou incrível! 🌀</span></p><div id="chat"></div><form class="comment" onsubmit="return sendMsg(event)"><input id="msg" placeholder="Mensagem…"><button>Enviar</button></form>`)}
+function notify(){document.querySelector('#nbadge').style.display='none';show('<h2>♡ Notificações</h2><p>❤️ '+plink('pixel_fan')+' gostou da tua publicação.</p><p>💬 '+plink('misha.makes')+' comentou: “Muito fixe!”</p><p>➕ '+plink('hub_ca')+' começou a seguir-te.</p>')}
+function messages(){show(`<h2>✉️ Mensagens</h2><p>${plink('pixel_fan')}<br><span class="muted">O Hub ficou incrível! 🌀</span></p><div id="chat"></div><form class="comment" onsubmit="return sendMsg(event)"><input id="msg" placeholder="Mensagem…"><button>Enviar</button></form>`)}
 function sendMsg(e){e.preventDefault();const i=document.querySelector('#msg');if(!i.value.trim())return false;document.querySelector('#chat').innerHTML+=`<p style="text-align:right"><b>Tu:</b> ${esc(i.value)}</p>`;i.value='';setTimeout(()=>{const c=document.querySelector('#chat');if(c)c.innerHTML+='<p><b>pixel_fan:</b> Boa! 😄</p>'},700);return false}
-function profile(){show(`<div style="text-align:center"><div style="font-size:80px">🐶</div><h2>cao_atrevido</h2><p class="muted">C_A Studios · C_A OS · Launcher · Pixlet</p><div class="stats" style="justify-content:center"><span><b>${mine.length+seed.length}</b>posts</span><span><b>${128+following.size}</b>a seguir</span><span><b>1 024</b>seguidores</span></div></div>`)}
-function drawSugs(){document.querySelector('#sugs').innerHTML=[['hub_ca','🌀'],['wiki_ca','📺'],['loja_pixlet','🛍️']].map(s=>`<div class="sug"><div class="avatar">${s[1]}</div><b>${s[0]}</b><button onclick="follow('${s[0]}')">${following.has(s[0])?'A seguir':'Seguir'}</button></div>`).join('')}
+function profile(u){location.hash='#/perfil/'+encodeURIComponent(u||'cao_atrevido')}
+function postCard(p){const cs=[...p.comments,...(extraComments[p.id]||[])];return `<article class="post">
+<div class="phead"><a class="avatar" href="#/perfil/${encodeURIComponent(p.user)}">${p.ava}</a><div>${plink(p.user)}<br><small>${esc(p.place||'Pixpixelgram')}</small></div>
+${p.user!=='cao_atrevido'?`<button class="follow ${following.has(p.user)?'on':''}" onclick="follow('${esc(p.user)}')">${following.has(p.user)?'A seguir':'Seguir'}</button>`:''}</div>
+<div class="photo" ondblclick="like('${p.id}',true)" style="${p.img?`background-image:url(${p.img})`:`background:${p.bg}`}">${p.img?'':p.emoji}</div>
+<div class="actions"><button onclick="like('${p.id}')">${liked.has(p.id)?'❤️':'🤍'}</button><button onclick="document.getElementById('ci-${p.id}')?.focus()">💬</button><button onclick="share('${p.id}')">↗️</button><button class="save" onclick="savePost('${p.id}')">${saved.has(p.id)?'🔖':'🏷️'}</button></div>
+<div class="body"><b>${p.likes+(liked.has(p.id)?1:0)} gostos</b><p>${plink(p.user)} ${esc(p.cap)}</p>
+${cs.map(c=>`<p>${plink(c[0])} ${esc(c[1])}</p>`).join('')}
+<form class="comment" onsubmit="return comment(event,'${p.id}')"><input id="ci-${p.id}" placeholder="Adiciona um comentário…"><button>Publicar</button></form></div></article>`}
+function showView(name){for(const id of['homeView','profileView','postView'])document.getElementById(id).hidden=id!==name;scrollTo({top:0})}
+function viewProfile(u){const pr=PROFILES[u];const pv=document.getElementById('profileView');
+if(!pr&&!posts().some(p=>p.user===u)){pv.innerHTML=`<a class="backlink" href="#/">← Voltar ao feed</a><div class="profilecard"><h2>Perfil não encontrado</h2><p class="muted">Não há nenhum perfil <b>@${esc(u)}</b> neste Pixpixelgram.</p><p>${Object.keys(PROFILES).map(x=>plink('@'+x).replace('#/perfil/%40','#/perfil/')).join(' · ')}</p></div>`;showView('profileView');return}
+const info=profileOf(u);const minePosts=posts().filter(p=>p.user===u);
+document.title='@'+u+' · Pixpixelgram';
+pv.innerHTML=`<a class="backlink" href="#/">← Voltar ao feed</a><div class="profilecard">
+<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div class="bigava">${info.ava}</div>
+<div><h2 style="margin:0">@${esc(u)}</h2><b>${esc(info.name)}</b>
+<div class="stats"><span><b>${minePosts.length}</b>posts</span><span><b>${info.followers+(following.has(u)?1:0)}</b>seguidores</span><span><b>${info.following}</b>a seguir</span></div></div></div>
+<p>${esc(info.bio)}</p>
+${info.link?`<p>🔗 <a href="${info.link}" target="_blank" rel="noopener">${esc(info.linkLabel||info.link)}</a></p>`:''}
+<p class="muted" style="word-break:break-all">Link deste perfil: ${esc(profileUrl(u))}</p>
+<div class="pactions">${u!=='cao_atrevido'?`<button class="primary" onclick="follow('${esc(u)}');viewProfile('${esc(u)}')">${following.has(u)?'A seguir ✓':'Seguir'}</button>`:''}
+<button class="ghost" onclick="copyProfile('${esc(u)}')">🔗 Copiar link</button>
+<button class="ghost" onclick="shareProfile('${esc(u)}')">↗️ Partilhar perfil</button></div></div>
+${minePosts.length?`<div class="pgrid">${minePosts.map(p=>`<a href="#/post/${encodeURIComponent(p.id)}" title="${esc(p.cap)}" style="${p.img?`background-image:url(${p.img})`:`background:${p.bg}`}">${p.img?'':p.emoji}</a>`).join('')}</div>`:'<p class="muted">Ainda sem publicações.</p>'}`;
+showView('profileView')}
+function viewPost(id){const p=posts().find(x=>x.id===id);const pv=document.getElementById('postView');
+if(!p){pv.innerHTML='<a class="backlink" href="#/">← Voltar ao feed</a><div class="profilecard"><h2>Publicação não encontrada</h2></div>';showView('postView');return}
+document.title='Publicação de @'+p.user+' · Pixpixelgram';
+pv.innerHTML='<a class="backlink" href="#/">← Voltar ao feed</a>'+postCard(p);showView('postView')}
+function route(){const h=decodeURIComponent(location.hash||'');
+let m=h.match(/^#\/perfil\/(.+)$/);if(m)return viewProfile(m[1].replace(/^@/,''));
+m=h.match(/^#\/post\/(.+)$/);if(m)return viewPost(m[1]);
+m=h.match(/^#([a-z]\d+)$/);if(m&&posts().some(p=>p.id===m[1]))return viewPost(m[1]);
+document.title='Pixpixelgram — fotos, stories e amigos';showView('homeView')}
+window.addEventListener('hashchange',route);
+function drawSugs(){document.querySelector('#sugs').innerHTML=[['hub_ca','🌀'],['wiki_ca','📺'],['loja_pixlet','🛍️']].map(s=>`<div class="sug"><a class="avatar" href="#/perfil/${encodeURIComponent(s[0])}">${s[1]}</a>${plink(s[0])}<button onclick="follow('${s[0]}')">${following.has(s[0])?'A seguir':'Seguir'}</button></div>`).join('')}
 function openCreate(){document.querySelector('#create').showModal()}
 function publish(){const f=document.querySelector('#cfile').files[0];const make=img=>{const p={id:'m'+Date.now(),user:'cao_atrevido',ava:'🐶',place:'Pixpixelgram',emoji:document.querySelector('#cemoji').value||'📸',bg:document.querySelector('#cbg').value,img,cap:document.querySelector('#ccap').value||'Nova publicação 📸',likes:0,comments:[]};
 mine.unshift(p);try{localStorage.pixgramPosts=JSON.stringify(mine)}catch(e){alert('Foto demasiado grande para guardar neste aparelho — publicada só nesta sessão.')}
@@ -76,4 +134,5 @@ document.querySelector('#create').close();draw();scrollTo({top:0,behavior:'smoot
 if(f){const r=new FileReader();r.onload=()=>make(r.result);r.readAsDataURL(f)}else make(null)}
 document.querySelector('#search').addEventListener('input',e=>draw(e.target.value));
 draw();drawSugs();
+const qp=new URLSearchParams(location.search).get('perfil');if(qp&&!location.hash)location.hash='#/perfil/'+encodeURIComponent(qp.replace(/^@/,''));route();
 </script></body></html>

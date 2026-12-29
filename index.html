@@ -1,0 +1,79 @@
+<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixpixelgram — fotos, stories e amigos</title><meta name="description" content="Pixpixelgram: partilha fotos, stories e reels com a comunidade C_A.">
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fafafa;color:#171717}
+header{position:sticky;top:0;z-index:9;background:#ffffffee;backdrop-filter:blur(12px);border-bottom:1px solid #e5e5e5;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.logo{font-size:28px;font-weight:900;letter-spacing:-1px}.logo span{background:linear-gradient(45deg,#f59e0b,#ec4899,#7c3aed);-webkit-background-clip:text;color:transparent}
+.iconbtn{border:0;background:none;font-size:24px;cursor:pointer;position:relative}.badge{position:absolute;top:-4px;right:-6px;background:#ef4444;color:#fff;font-size:11px;border-radius:999px;padding:1px 6px}
+main{max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(0,600px) 320px;gap:34px;padding:22px 16px 90px;justify-content:center}
+.stories{display:flex;gap:16px;overflow-x:auto;padding:4px 2px 16px}.story{border:0;background:none;cursor:pointer;text-align:center;font-size:13px}.ring{width:68px;height:68px;border-radius:50%;padding:3px;background:conic-gradient(#f59e0b,#ec4899,#7c3aed,#f59e0b)}.ring div{width:100%;height:100%;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:32px;border:3px solid #fff}
+.post{background:#fff;border:1px solid #e5e5e5;border-radius:20px;margin:18px 0;overflow:hidden}.phead{display:flex;align-items:center;gap:10px;padding:13px 16px}.avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:#eef2ff}
+.phead b{display:block}.phead small{color:#737373}.follow{margin-left:auto;border:0;background:#0095f6;color:#fff;font-weight:750;border-radius:10px;padding:8px 13px;cursor:pointer}.follow.on{background:#efefef;color:#171717}
+.photo{aspect-ratio:1;display:grid;place-items:center;font-size:clamp(80px,18vw,150px);color:#fff;text-shadow:0 8px 30px #0005;cursor:pointer;user-select:none;background-size:cover;background-position:center}
+.actions{padding:12px 16px 4px;display:flex;gap:14px}.actions button{border:0;background:none;font-size:27px;cursor:pointer;padding:0}.actions .save{margin-left:auto}
+.body{padding:4px 16px 16px}.muted{color:#737373}.comment{display:flex;gap:8px;margin-top:10px}.comment input{flex:1;border:0;border-top:1px solid #eee;padding:11px 2px;outline:0;min-width:0}.comment button{border:0;background:none;color:#0095f6;font-weight:800;cursor:pointer}
+aside{position:sticky;top:92px;height:max-content}.side{background:#fff;border:1px solid #e5e5e5;border-radius:20px;padding:18px;margin-bottom:16px}.side input{width:100%;padding:12px 14px;border:1px solid #ddd;border-radius:12px}
+.sug{display:flex;align-items:center;gap:10px;margin:13px 0}.sug button{margin-left:auto;border:0;background:none;color:#0095f6;font-weight:800;cursor:pointer}
+.ad{background:linear-gradient(130deg,#14213d,#0b5ed7);color:#fff;border-radius:20px;padding:20px}.ad a{background:#fff;color:#14213d;padding:10px 14px;border-radius:999px;font-weight:850;display:inline-block;text-decoration:none}
+nav.mobile{display:none}dialog{border:0;border-radius:24px;width:min(560px,94vw);padding:24px}dialog::backdrop{background:#0009}
+dialog input,dialog textarea,dialog select{width:100%;padding:12px;border:1px solid #ddd;border-radius:12px;margin:7px 0 13px;font:inherit}
+.primary{background:#0095f6;color:#fff;border:0;border-radius:12px;padding:12px 18px;font-weight:850;cursor:pointer}.ghost{border:1px solid #ddd;background:#fff;border-radius:12px;padding:12px 18px;cursor:pointer}
+.stats{display:flex;gap:22px;margin:12px 0}.stats b{display:block;font-size:19px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,600px)}aside{display:none}nav.mobile{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e5e5e5;justify-content:space-around;padding:10px;z-index:9}nav.mobile button{border:0;background:none;font-size:25px;cursor:pointer}}
+</style></head><body>
+<header><div class="logo">Pix<span>pixelgram</span></div><div><button class="iconbtn" onclick="openCreate()" title="Criar">➕</button><button class="iconbtn" onclick="notify()" title="Notificações">♡<span class="badge" id="nbadge">3</span></button><button class="iconbtn" onclick="messages()" title="Mensagens">✉️</button></div></header>
+<main><section><div class="stories" id="stories"></div><div id="feed"></div></section>
+<aside><div class="side"><div style="display:flex;gap:12px;align-items:center"><div class="avatar">🐶</div><div><b>cao_atrevido</b><br><span class="muted">C_A Studios</span></div></div>
+<div class="stats"><span><b id="nposts">0</b>posts</span><span><b id="nfollow">128</b>a seguir</span><span><b>1 024</b>seguidores</span></div>
+<input id="search" placeholder="🔎 Pesquisar pessoas e posts…"><h3>Sugestões para ti</h3><div id="sugs"></div></div>
+<div class="ad"><small>PUBLICIDADE · C_A STUDIOS</small><h2>💻 C_A OS</h2><p>Rápido, bonito e com Minecraft integrado. Grátis.</p><a href="https://jeronymusanonymus.github.io/caoatrevido_os/">Descobrir →</a></div>
+<p class="muted" style="font-size:13px">Os teus posts, gostos e comentários ficam guardados neste aparelho.</p></aside></main>
+<nav class="mobile"><button onclick="scrollTo({top:0,behavior:'smooth'})">🏠</button><button onclick="document.querySelector('#search')?.focus();alert('Usa a pesquisa no topo do feed no telemóvel: escreve e prime Enter.')">🔎</button><button onclick="openCreate()">➕</button><button onclick="notify()">♡</button><button onclick="profile()">🐶</button></nav>
+
+<dialog id="create"><h2>➕ Nova publicação</h2><label>Foto (opcional)<input type="file" id="cfile" accept="image/*"></label>
+<label>Ou escolhe um fundo<select id="cbg"><option value="linear-gradient(135deg,#f59e0b,#ec4899)">🌅 Pôr do sol</option><option value="linear-gradient(135deg,#0ea5e9,#22c55e)">🌊 Oceano</option><option value="linear-gradient(135deg,#7c3aed,#111827)">🌌 Noite</option><option value="linear-gradient(135deg,#22c55e,#84cc16)">🌿 Natureza</option></select></label>
+<label>Emoji<input id="cemoji" value="📸" maxlength="4"></label><label>Legenda<textarea id="ccap" rows="3" placeholder="Conta a história desta foto… #pixpixelgram"></textarea></label>
+<button class="primary" onclick="publish()">Publicar</button> <button class="ghost" onclick="create.close()">Cancelar</button></dialog>
+<dialog id="box"></dialog>
+<script>
+const seed=[
+{id:'s1',user:'cao_atrevido',ava:'🐶',place:'C_A Studios',emoji:'💻',bg:'linear-gradient(135deg,#0b5ed7,#12a150)',cap:'O C_A OS está cada vez mais rápido. Quem já experimentou? #CAOS #Minecraft',likes:248,comments:[['pixel_fan','Ficou brutal! 🔥']]},
+{id:'s2',user:'pixel_fan',ava:'🎮',place:'Hub C_A',emoji:'⛏️',bg:'linear-gradient(135deg,#7c3aed,#ec4899)',cap:'Entrei num portal do Hub e fui parar ao servidor. 1000 FPS! #C_A_Launcher',likes:176,comments:[]},
+{id:'s3',user:'misha.makes',ava:'🎨',place:'Atelier',emoji:'🌅',bg:'linear-gradient(135deg,#f59e0b,#ef4444)',cap:'Pôr do sol em pixel art, feito no Pixpixelgram. #arte #pixel',likes:132,comments:[['cao_atrevido','Muito fixe! 👏']]}];
+let mine=[];try{mine=JSON.parse(localStorage.pixgramPosts||'[]')}catch(e){}
+let liked=new Set(JSON.parse(localStorage.pixgramLiked||'[]')),saved=new Set(JSON.parse(localStorage.pixgramSaved||'[]')),following=new Set(JSON.parse(localStorage.pixgramFollowing||'[]'));
+let extraComments={};try{extraComments=JSON.parse(localStorage.pixgramComments||'{}')}catch(e){}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function posts(){return[...mine,...seed]}
+function saveAll(){localStorage.pixgramLiked=JSON.stringify([...liked]);localStorage.pixgramSaved=JSON.stringify([...saved]);localStorage.pixgramFollowing=JSON.stringify([...following]);localStorage.pixgramComments=JSON.stringify(extraComments)}
+function draw(filter=''){const f=filter.toLowerCase();const list=posts().filter(p=>!f||(p.user+p.cap).toLowerCase().includes(f));
+document.querySelector('#nposts').textContent=mine.length+seed.length;document.querySelector('#nfollow').textContent=128+following.size;
+document.querySelector('#feed').innerHTML=list.length?list.map(p=>{const cs=[...p.comments,...(extraComments[p.id]||[])];return `<article class="post">
+<div class="phead"><div class="avatar">${p.ava}</div><div><b>${esc(p.user)}</b><small>${esc(p.place||'Pixpixelgram')}</small></div>
+${p.user!=='cao_atrevido'?`<button class="follow ${following.has(p.user)?'on':''}" onclick="follow('${esc(p.user)}')">${following.has(p.user)?'A seguir':'Seguir'}</button>`:''}</div>
+<div class="photo" ondblclick="like('${p.id}',true)" style="${p.img?`background-image:url(${p.img})`:`background:${p.bg}`}">${p.img?'':p.emoji}</div>
+<div class="actions"><button onclick="like('${p.id}')">${liked.has(p.id)?'❤️':'🤍'}</button><button onclick="document.getElementById('ci-${p.id}').focus()">💬</button><button onclick="share('${p.id}')">↗️</button><button class="save" onclick="savePost('${p.id}')">${saved.has(p.id)?'🔖':'🏷️'}</button></div>
+<div class="body"><b>${p.likes+(liked.has(p.id)?1:0)} gostos</b><p><b>${esc(p.user)}</b> ${esc(p.cap)}</p>
+${cs.map(c=>`<p><b>${esc(c[0])}</b> ${esc(c[1])}</p>`).join('')}
+<form class="comment" onsubmit="return comment(event,'${p.id}')"><input id="ci-${p.id}" placeholder="Adiciona um comentário…"><button>Publicar</button></form></div></article>`}).join(''):'<p class="muted">Nada encontrado. Tenta outra pesquisa.</p>'}
+function like(id,onlyOn){if(onlyOn&&liked.has(id))return;liked.has(id)?liked.delete(id):liked.add(id);saveAll();draw(document.querySelector('#search').value)}
+function savePost(id){saved.has(id)?saved.delete(id):saved.add(id);saveAll();draw(document.querySelector('#search').value)}
+function follow(u){following.has(u)?following.delete(u):following.add(u);saveAll();draw(document.querySelector('#search').value);drawSugs()}
+function comment(e,id){e.preventDefault();const i=document.getElementById('ci-'+id);if(!i.value.trim())return false;(extraComments[id]=extraComments[id]||[]).push(['cao_atrevido',i.value.trim()]);saveAll();draw(document.querySelector('#search').value);return false}
+async function share(id){const url=location.href.split('#')[0]+'#'+id;try{await navigator.share({title:'Pixpixelgram',url})}catch(e){await navigator.clipboard?.writeText(url);alert('Link copiado! 📋')}}
+const stories=[['cao_atrevido','🐶'],['pixel_fan','🎮'],['misha.makes','🎨'],['hub_ca','🌀'],['wiki_ca','📺'],['loja_pixlet','🛍️']];
+document.querySelector('#stories').innerHTML=stories.map(s=>`<button class="story" onclick="story('${s[0]}','${s[1]}')"><div class="ring"><div>${s[1]}</div></div>${s[0]}</button>`).join('');
+function show(html){const b=document.querySelector('#box');b.innerHTML=html+'<p><button class="ghost" onclick="box.close()">Fechar</button></p>';b.showModal()}
+function story(u,e){show(`<div style="text-align:center"><div style="font-size:110px">${e}</div><h2>${u}</h2><p class="muted">Story de hoje · Pixpixelgram</p></div>`)}
+function notify(){document.querySelector('#nbadge').style.display='none';show('<h2>♡ Notificações</h2><p>❤️ <b>pixel_fan</b> gostou da tua publicação.</p><p>💬 <b>misha.makes</b> comentou: “Muito fixe!”</p><p>➕ <b>hub_ca</b> começou a seguir-te.</p>')}
+function messages(){show(`<h2>✉️ Mensagens</h2><p><b>pixel_fan</b><br><span class="muted">O Hub ficou incrível! 🌀</span></p><div id="chat"></div><form class="comment" onsubmit="return sendMsg(event)"><input id="msg" placeholder="Mensagem…"><button>Enviar</button></form>`)}
+function sendMsg(e){e.preventDefault();const i=document.querySelector('#msg');if(!i.value.trim())return false;document.querySelector('#chat').innerHTML+=`<p style="text-align:right"><b>Tu:</b> ${esc(i.value)}</p>`;i.value='';setTimeout(()=>{const c=document.querySelector('#chat');if(c)c.innerHTML+='<p><b>pixel_fan:</b> Boa! 😄</p>'},700);return false}
+function profile(){show(`<div style="text-align:center"><div style="font-size:80px">🐶</div><h2>cao_atrevido</h2><p class="muted">C_A Studios · C_A OS · Launcher · Pixlet</p><div class="stats" style="justify-content:center"><span><b>${mine.length+seed.length}</b>posts</span><span><b>${128+following.size}</b>a seguir</span><span><b>1 024</b>seguidores</span></div></div>`)}
+function drawSugs(){document.querySelector('#sugs').innerHTML=[['hub_ca','🌀'],['wiki_ca','📺'],['loja_pixlet','🛍️']].map(s=>`<div class="sug"><div class="avatar">${s[1]}</div><b>${s[0]}</b><button onclick="follow('${s[0]}')">${following.has(s[0])?'A seguir':'Seguir'}</button></div>`).join('')}
+function openCreate(){document.querySelector('#create').showModal()}
+function publish(){const f=document.querySelector('#cfile').files[0];const make=img=>{const p={id:'m'+Date.now(),user:'cao_atrevido',ava:'🐶',place:'Pixpixelgram',emoji:document.querySelector('#cemoji').value||'📸',bg:document.querySelector('#cbg').value,img,cap:document.querySelector('#ccap').value||'Nova publicação 📸',likes:0,comments:[]};
+mine.unshift(p);try{localStorage.pixgramPosts=JSON.stringify(mine)}catch(e){alert('Foto demasiado grande para guardar neste aparelho — publicada só nesta sessão.')}
+document.querySelector('#create').close();draw();scrollTo({top:0,behavior:'smooth'})};
+if(f){const r=new FileReader();r.onload=()=>make(r.result);r.readAsDataURL(f)}else make(null)}
+document.querySelector('#search').addEventListener('input',e=>draw(e.target.value));
+draw();drawSugs();
+</script></body></html>

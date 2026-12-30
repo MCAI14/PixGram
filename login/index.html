@@ -1,6 +1,138 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
+<script>/* C_A i18n (30 Dec 2026): English by default.
+   Order: saved manual choice (localStorage "ca-lang") > ?lang=en|pt (saved)
+   > browser language (navigator.languages[0]: pt* = PT, anything else = EN).
+   No IP geolocation / third-party calls: browser language is the signal.
+   UI strings only — auth, Firebase calls and user content are untouched
+   (user content is marked data-ca-user / .bubble / .msg and skipped). */
+(function(){"use strict";
+var KEY="ca-lang";
+function resolve(saved,url,langs){
+  if(saved==="en"||saved==="pt")return saved;
+  if(url==="en"||url==="pt")return url;
+  var first=(langs&&langs[0])||"";
+  return /^pt($|[-_])/i.test(first)?"pt":"en";
+}
+window.__caResolveLang=resolve;
+var saved=null,url=null;
+try{saved=localStorage.getItem(KEY);}catch(e){}
+try{url=new URLSearchParams(location.search).get("lang");}catch(e){}
+var lang=resolve(saved,url,(navigator.languages&&navigator.languages.length)?navigator.languages:[navigator.language||""]);
+if(!(saved==="en"||saved==="pt")&&(url==="en"||url==="pt")){try{localStorage.setItem(KEY,url);}catch(e){}}
+window.__caLang=lang;
+document.documentElement.lang=lang;
+window.caSetLang=function(l){if(l!=="en"&&l!=="pt")return;try{localStorage.setItem(KEY,l);}catch(e){}location.reload();};
+var DICT={"(a mesma pessoa; os perfis podem ser diferentes)": "(the same person; the profiles can be different)", "A carregar perfil…": "Loading profile…", "A carregar...": "Loading...", "A carregar…": "Loading…", "A ligar ao Pixpixelgram…": "Connecting to Pixpixelgram…", "A mesma conta do C_A OS. Se já tens conta C_A, entra com ela — o teu perfil Pixpixelgram fica ligado.": "The same account as C_A OS. If you already have a C_A account, log in with it — your Pixpixelgram profile is linked to it.", "A seguir": "Following", "A seguir ✓": "Following ✓", "A tua privacidade de mensagens não permite abrir esta conversa nova. Muda-a no teu perfil, em Conta C_A.": "Your message privacy does not allow opening this new chat. Change it on your profile, under C_A account.", "A tua story": "Your story", "Abrir Mensagens C_A": "Open C_A Messages", "Abrir comentários (implemente se desejar)": "Open comments (implement if you wish)", "Adiciona um comentário…": "Add a comment…", "Ainda não há ninguém para conversar. Convida um amigo: partilha o link do teu perfil ou pede-lhe para criar conta C_A/PixPixelGram — não há contactos inventados.": "There is nobody to chat with yet. Invite a friend: share your profile link or ask them to create a C_A/PixPixelGram account — there are no made-up contacts.", "Ainda não há outras pessoas. Convida um amigo! 🔗": "No other people yet. Invite a friend! 🔗", "Ainda não há publicações 📸": "No posts yet 📸", "Ainda sem publicações.": "No posts yet.", "Alterar Nome": "Change name", "Amigo C_A": "C_A friend", "Amigo C_A (sem perfil PixPixelGram) · mesma conversa": "C_A friend (no PixPixelGram profile) · same chat", "Amigos C_A e pessoas com perfil PixPixelGram": "C_A friends and people with a PixPixelGram profile", "Anónimo": "Anonymous", "Anônimo": "Anonymous", "Apagar": "Delete", "Apagar Histórico de Conversas": "Delete chat history", "Apagar esta publicação para toda a gente?": "Delete this post for everyone?", "Apagar este comentário?": "Delete this comment?", "Após criar conta será redirecionado para completar o perfil.": "After creating your account you will be redirected to complete your profile.", "As mesmas conversas diretas das Mensagens C_A, em tempo real. Grupos e canal geral são só de lá.": "The same direct chats as C_A Messages, in real time. Groups and the general channel are only there.", "As regras novas do Pixpixelgram ainda não estão coladas no Firebase.": "The new Pixpixelgram rules have not been pasted into Firebase yet.", "Associar perfis": "Link profiles", "Backup gerado!": "Backup created!", "Bio": "Bio", "Bloquear": "Block", "Bloquear esta pessoa? A conversa fica escondida aqui e nas Mensagens C_A.": "Block this person? The chat is hidden here and in C_A Messages.", "Bloqueaste esta pessoa.": "You blocked this person.", "Bloqueaste esta pessoa. Desbloqueia no perfil dela para voltar a falar.": "You blocked this person. Unblock them on their profile to talk again.", "Cancelar": "Cancel", "Chat": "Chat", "Chat Privado": "Private chat", "Chat Público": "Public chat", "Chat público": "Public chat", "Com quem deseja conversar?": "Who do you want to chat with?", "Comentários": "Comments", "Conta a história desta foto… #pixpixelgram": "Tell the story of this photo… #pixpixelgram", "Conta quem és…": "Tell people who you are…", "Contas e publicações reais, partilhadas entre aparelhos pela conta C_A (Firebase). Só quem tem sessão iniciada vê o feed.": "Real accounts and posts, shared across devices through your C_A account (Firebase). Only signed-in people can see the feed.", "Contas, fotos, gostos, comentários, stories e mensagens": "Accounts, photos, likes, comments, stories and messages", "Conversa": "Chat", "Conversar": "Chat", "Conversas Pessoais": "Personal chats", "Criar Conta": "Create account", "Criar conta": "Create account", "Criar conta e entrar": "Create account and log in", "Criar perfil": "Create profile", "Criar publicação": "Create post", "Criar publicação — PixelGram": "Create post — PixelGram", "Código inválido. Voltando ao chat público.": "Invalid code. Going back to the public chat.", "Definições": "Settings", "Definições | PixelGram": "Settings | PixelGram", "Denunciar": "Report", "Denúncia enviada. Obrigado — só o admin a lê.": "Report sent. Thank you — only the admin reads it.", "Denúncia enviada. Obrigado 🚩": "Report sent. Thank you 🚩", "Desassociado. As conversas continuam as mesmas; só deixa de se mostrar que os perfis são da mesma pessoa.": "Unlinked. Your chats stay the same; it just stops showing that the profiles are the same person.", "Desassociar perfis": "Unlink profiles", "Desbloquear": "Unblock", "Descobrir →": "Discover →", "Digite o código da sala privada:": "Type the private room code:", "Digite sua mensagem...": "Type your message...", "Digite um novo nome.": "Type a new name.", "Diz olá! 👋 Esta conversa é a mesma nas Mensagens C_A.": "Say hello! 👋 This chat is the same one as in C_A Messages.", "Download do Backup": "Download backup", "Editar perfil": "Edit profile", "Email de recuperação enviado 📩": "Recovery email sent 📩", "Email inválido.": "Invalid email.", "Email ou palavra-passe errados.": "Wrong email or password.", "Emoji": "Emoji", "Emoji do perfil": "Profile emoji", "Entra com a conta C_A para publicar, seguir pessoas e mandar mensagens.": "Log in with your C_A account to post, follow people and send messages.", "Entra para ver perfis": "Log in to see profiles", "Entra para ver publicações": "Log in to see posts", "Entrar": "Log in", "Enviar": "Send", "Erro ao carregar.": "Error loading.", "Escolha um ficheiro.": "Choose a file.", "Escreve o email primeiro.": "Type your email first.", "Esqueci a palavra-passe": "Forgot my password", "Esqueci-me da palavra-passe": "Forgot my password", "Esse email já tem conta — entra com ele (é a conta C_A).": "That email already has an account — log in with it (it is the C_A account).", "Esse nome de utilizador já está usado. Escolhe outro.": "That username is already taken. Choose another.", "Esse nome já está usado.": "That name is already taken.", "Esta página pode não estar disponível ou não existir. Se quiser saber o estado do site, vá a": "This page may be unavailable or may not exist. To check the site status, go to", "Estamos a trabalhar e a alterar o nosso site para o melhorar. Voltaremos em breve!": "We are working on the site to make it better. We will be back soon!", "Fazer Backup do Histórico": "Back up history", "Fechar": "Close", "Feed": "Feed", "Foto (opcional — é comprimida antes de publicar)": "Photo (optional — compressed before posting)", "Foto demasiado grande mesmo comprimida. Tenta outra.": "Photo too large even compressed. Try another one.", "Fundo": "Background", "Guarda um @nick no perfil C_A para poderes associar.": "Save a @nick on your C_A profile so you can link them.", "Guardar": "Save", "Histórico apagado!": "History deleted!", "Inscrever": "Sign up", "Legenda": "Caption", "Legenda (opcional)": "Caption (optional)", "Ligado · tempo real com as Mensagens C_A": "Connected · real time with C_A Messages", "Link (https://…)": "Link (https://…)", "Local": "Location", "Mensagem": "Message", "Mensagem contém palavras proibidas!": "Message contains banned words!", "Mensagem…": "Message…", "Mensagens": "Messages", "Meu Histórico": "My history", "Nada encontrado 🔎": "Nothing found 🔎", "Nenhuma mensagem": "No messages", "Nenhuma sala/conversa": "No rooms/chats", "Ninguém novo (só conversas que já existem)": "Nobody new (only existing chats)", "Nome": "Name", "Nome a mostrar": "Display name", "Nome alterado com sucesso!": "Name changed successfully!", "Nome atual:": "Current name:", "Nome de utilizador": "Username", "Nome de utilizador inválido.": "Invalid username.", "Nome de utilizador: 3–20 letras minúsculas, números, _ ou .": "Username: 3–20 lowercase letters, numbers, _ or .", "Nome inválido. Voltando ao chat público.": "Invalid name. Going back to the public chat.", "Notificações": "Notifications", "Nova publicação": "New post", "Nova publicação 📸": "New post 📸", "Novo nome": "New name", "Não consegui carregar o perfil": "I could not load the profile", "Não consegui ler essa foto.": "I could not read that photo.", "Não foi possível ligar à conversa partilhada. Verifica a ligação.": "Could not connect to the shared chat. Check your connection.", "Não há conta com esse email.": "There is no account with that email.", "Não há nenhum perfil": "There is no profile", "O Miguel tem de colar o ficheiro de regras novo (Firestore → Regras → Publicar). Até lá, contas/posts reais são recusados pelo servidor.": "Miguel needs to paste the new rules file (Firestore → Rules → Publish). Until then, the server refuses real accounts/posts.", "O link tem de começar por https://": "The link must start with https://", "O meu perfil": "My profile", "O que estás a fazer?": "What are you up to?", "O teu nome": "Your name", "Ou escolhe um fundo": "Or pick a background", "PUBLICIDADE · C_A STUDIOS": "AD · C_A STUDIOS", "Palavra-passe": "Password", "Palavra-passe (mínimo 12 caracteres)": "Password (minimum 12 characters)", "Palavra-passe demasiado fraca (mínimo 12).": "Password too weak (minimum 12).", "Palavra-passe errada.": "Wrong password.", "Perfil não encontrado": "Profile not found", "Perfil não encontrado.": "Profile not found.", "Perfil — PixelGram": "Profile — PixelGram", "Perfis ainda não associados. Ninguém vê que são da mesma pessoa até associares.": "Profiles not linked yet. Nobody can see they are the same person until you link them.", "Pesquisar pessoas e posts:": "Search people and posts:", "Pessoas no Pixpixelgram": "People on Pixpixelgram", "Pixpixelgram — fotos, stories e amigos": "Pixpixelgram — photos, stories and friends", "Pixpixelgram: a rede social de fotos da C_A Studios, com contas e publicações reais partilhadas.": "Pixpixelgram: the C_A Studios photo social network, with real accounts and posts shared across devices.", "Por favor, insira o seu nome.": "Please enter your name.", "Porque denuncias esta pessoa? (só o admin lê)": "Why are you reporting this person? (only the admin reads it)", "Porque denuncias esta publicação?": "Why are you reporting this post?", "Precisas de perfil PixPixelGram e de @nick C_A guardado para associar.": "You need a PixPixelGram profile and a saved C_A @nick to link them.", "Preencha email e senha.": "Fill in email and password.", "Privacidade guardada na tua conta — vale aqui e nas Mensagens C_A. É aplicada pelas apps, não é uma garantia das regras do servidor.": "Privacy saved on your account — it applies here and in C_A Messages. It is enforced by the apps, not guaranteed by the server rules.", "Publicado com sucesso!": "Posted successfully!", "Publicar": "Post", "Publicar para todos": "Post for everyone", "Publicar story": "Post story", "Publicação não encontrada": "Post not found", "Página não encontrada ou em Manutenção": "Page not found or under maintenance", "Quem me pode mandar mensagens diretas novas": "Who can send me new direct messages", "Rápido, bonito e com Minecraft integrado. Grátis.": "Fast, beautiful and with Minecraft built in. Free.", "Sair": "Log out", "Se acabaste de entrar, pode faltar colar as regras novas do Pixpixelgram no Firebase.": "If you just signed in, the new Pixpixelgram rules may still need to be pasted into Firebase.", "Seguidores": "Followers", "Seguindo": "Following", "Seguir": "Follow", "Selecione um usuário para conversar.": "Select a user to chat with.", "Sem ligação · sincroniza quando a ligação voltar": "Offline · syncs when the connection returns", "Sem notificações ainda. Publica uma foto e segue pessoas!": "No notifications yet. Post a photo and follow people!", "Sem perfil ainda": "No profile yet", "Sem permissão no servidor (regras do Pixpixelgram por colar?).": "No permission on the server (Pixpixelgram rules not pasted yet?).", "Sem publicações": "No posts", "Senha": "Password", "Sessão iniciada com a conta C_A. Escolhe o nome que as pessoas vão ver e seguir — pode ser diferente do teu @nick C_A. Depois, no teu perfil, podes associar os dois perfis (opcional) para mostrar que são da mesma pessoa. As mensagens diretas serão as mesmas aqui e nas Mensagens C_A.": "Signed in with your C_A account. Choose the name people will see and follow — it can be different from your C_A @nick. Later, on your profile, you can link the two profiles (optional) to show they are the same person. Direct messages will be the same here and in C_A Messages.", "Sê a primeira pessoa a publicar — carrega no ➕ e a tua foto aparece para toda a gente com sessão iniciada.": "Be the first to post — tap ➕ and your photo appears for everyone who is signed in.", "Só amigos C_A aceites": "Only accepted C_A friends", "Tem certeza que deseja apagar TODO o seu histórico de salas/conversas?": "Are you sure you want to delete ALL your room/chat history?", "Tenta outra pesquisa.": "Try another search.", "Texto": "Text", "Um dos nomes mudou — associa outra vez para atualizar.": "One of the names changed — link again to update.", "Usa a mesma conta do C_A OS, ou cria uma nova.": "Use the same account as C_A OS, or create a new one.", "Username inválido na URL.": "Invalid username in the URL.", "a seguir": "following", "agora": "now", "começou a seguir-te ➕": "started following you ➕", "ex.: cao_atrevido": "e.g. cao_atrevido", "gostou da tua publicação ❤️": "liked your post ❤️", "mandou-te uma mensagem ✉️": "sent you a message ✉️", "no Pixpixelgram real.": "on the real Pixpixelgram.", "partilhados entre aparelhos": "shared across devices", "posts": "posts", "seguidores": "followers", "tu@email.pt": "you@email.com", "ver": "view", "— nada fica só neste telemóvel/PC.": "— nothing stays only on this phone/PC.", "← Voltar": "← Back", "← Voltar ao Feed": "← Back to feed", "← Voltar ao feed": "← Back to feed", "↗️ Partilhar perfil": "↗️ Share profile", "♡ Notificações": "♡ Notifications", "✅ Perfis associados": "✅ Profiles linked", "✉️ Mensagem": "✉️ Message", "✉️ Mensagens": "✉️ Messages", "✏️ Editar": "✏️ Edit", "✏️ Editar perfil": "✏️ Edit profile", "➕ Criar publicação": "➕ Create post", "➕ Nova publicação": "➕ New post", "⭕ Nova story (24 h)": "⭕ New story (24 h)", "🌅 Pôr do sol": "🌅 Sunset", "🌊 Oceano": "🌊 Ocean", "🌌 Noite": "🌌 Night", "🌿 Natureza": "🌿 Nature", "👋 Cria o teu perfil Pixpixelgram": "👋 Create your Pixpixelgram profile", "👤 A tua conta": "👤 Your account", "📸 Bem-vindo ao Pixpixelgram real": "📸 Welcome to the real Pixpixelgram", "📸 Pixpixelgram": "📸 Pixpixelgram", "🔎 Pesquisar pessoas e posts…": "🔎 Search people and posts…", "🔗 Conta C_A": "🔗 C_A account", "🔗 Copiar link": "🔗 Copy link", "🔗 Copiar o meu link": "🔗 Copy my link", "🔗 Perfil C_A associado:": "🔗 Linked C_A profile:"};
+var REPL=[["As tuas conversas diretas são as mesmas aqui e nas Mensagens C_A, em tempo real, em qualquer aparelho com esta conta. Associar os perfis é opcional: mostra que ", "Your direct chats are the same here and in C_A Messages, in real time, on any device with this account. Linking the profiles is optional: it shows that "], [" O link deste perfil já está ocupado e não lhe mexemos: associação visível para ti nos dois lados; distintivo público quando as regras novas forem coladas.", " This profile link is already in use and we did not touch it: the link is visible to you on both sides; public badge once the new rules are pasted."], [" (PixPixelGram) são a mesma pessoa, sem obrigar nome, foto ou bio iguais.", " (PixPixelGram) are the same person, without forcing the same name, photo or bio."], [" · visível para ti; distintivo público à espera das regras novas.", " · visible to you; public badge waiting for the new rules."], [" Quem abrir este perfil vê o link para o teu perfil C_A.", " Anyone opening this profile sees the link to your C_A profile."], [" Distintivo público ativo nos dois perfis.", " Public badge active on both profiles."], [" · link público neste perfil.", " · public link on this profile."], [" · distintivo público ativo.", " · public badge active."], ["Link do perfil copiado! 🔗", "Profile link copied! 🔗"], [" (mínimo 12 caracteres)", " (minimum 12 characters)"], ["Conversa pessoal com: ", "Personal chat with: "], ["Erro ao publicar: ", "Error posting: "], ["Link copiado! 📋", "Link copied! 📋"], ["Conversar com ", "Chat with "], ["Sala privada: ", "Private room: "], ["Copia o link:", "Copy the link:"], ["ver console", "see console"], [" (C_A) e ", " (C_A) and "], ["Erro: ", "Error: "]];
+var TITLE_PT={"Pixpixelgram — photos, stories and friends": "Pixpixelgram — fotos, stories e amigos", "Pixpixelgram: the C_A Studios photo social network, with real accounts and posts shared across devices.": "Pixpixelgram: a rede social de fotos da C_A Studios, com contas e publicações reais partilhadas.", "Profile — PixelGram": "Perfil — PixelGram", "Settings | PixelGram": "Definições | PixelGram", "Create post — PixelGram": "Criar publicação — PixelGram", "Page not found or under maintenance": "Página não encontrada ou em Manutenção"};
+var FOLDERS={"Geral":"General","Documentos":"Documents","Fotos":"Photos","Escola":"School","Outros":"Other"};
+var PATTERNS=[
+ [/^Tu: /,"You: "],[/^comentou: /,"commented: "],
+ [/^(\d+) gostos$/,"$1 likes"],
+ [/^há agora$/,"just now"],[/^há (\d+) min$/,"$1 min ago"],[/^há (\d+) h$/,"$1 h ago"],
+ [/^há (\d{1,2}\/\d{1,2}\/\d{4})$/,"on $1"],[/· agora$/,"· now"],
+ [/^Fundo (\d+)$/,"Background $1"],
+ [/^Publicação de (@\S+) · Pixpixelgram$/,"Post by $1 · Pixpixelgram"],
+ [/^Link deste perfil: /,"Profile link: "],
+ [/^Pessoal: /,"Personal: "],
+ [/^(\d+) pessoa\(s\) bloqueada\(s\) — desbloqueia no perfil dessa pessoa ou nas Mensagens C_A \(Perfil\)\.$/,"$1 blocked person/people — unblock them on their profile or in C_A Messages (Profile)."],
+ [/^Associado: (@\S+) \(C_A\) ↔ (@\S+) \(PixPixelGram\)\. Nomes, fotos e bios continuam independentes\./,"Linked: $1 (C_A) ↔ $2 (PixPixelGram). Names, photos and bios stay independent."],
+ [/^— ([\d.,]+ [A-Z]+) de ([\d.,]+ [A-Z]+) \((\d+)%\)$/,"— $1 of $2 ($3%)"],
+ [/^A enviar (\d+)\/(\d+): /,"Uploading $1/$2: "],
+ [/^Apagar "(.+)" para sempre\?$/,'Delete "$1" forever?'],
+ [/^"(.+)" tem ([\d.,]+ [A-Z]+) — o máximo por ficheiro é 5 MB\.$/,'"$1" is $2 — the maximum per file is 5 MB.'],
+ [/^Falta um bloco do ficheiro \((\d+)\/(\d+)\)\.$/,"A part of the file is missing ($1/$2)."],
+ [/· 📁 (Geral|Documentos|Fotos|Escola|Outros) ·/,function(m,f){return "· 📁 "+FOLDERS[f]+" ·";}]
+];
+function tr(s){
+  if(typeof s!=="string")return s;
+  var t=s.trim();if(!t)return s;
+  if(DICT[t])return s.replace(t,DICT[t]);
+  var out=t,i;
+  for(i=0;i<PATTERNS.length;i++)out=out.replace(PATTERNS[i][0],PATTERNS[i][1]);
+  for(i=0;i<REPL.length;i++){if(out.indexOf(REPL[i][0])>=0)out=out.split(REPL[i][0]).join(REPL[i][1]);}
+  return out!==t?s.replace(t,out):s;
+}
+window.__caTr=tr;
+var SKIP="script,style,textarea,[data-ca-user],.bubble,.msg,#caLangToggle";
+function skipped(el){return !el||(el.closest&&el.closest(SKIP));}
+function trNode(n){if(skipped(n.parentElement))return;var v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;}
+function trEl(el){
+  if(!el||el.nodeType!==1||skipped(el)||!el.hasAttribute)return;
+  ["placeholder","title","aria-label"].forEach(function(a){
+    if(el.hasAttribute(a)){var v=tr(el.getAttribute(a));if(v!==el.getAttribute(a))el.setAttribute(a,v);}
+  });
+}
+function walk(root){
+  if(!root)return;
+  if(root.nodeType===3){trNode(root);return;}
+  if(root.nodeType!==1&&root.nodeType!==9&&root.nodeType!==11)return;
+  trEl(root);
+  var tw=document.createTreeWalker(root,5),n;
+  while((n=tw.nextNode())){if(n.nodeType===3)trNode(n);else trEl(n);}
+}
+function fixTitleMeta(){
+  var m=document.querySelector('meta[name="description"]');
+  if(lang==="pt"){
+    if(TITLE_PT[document.title])document.title=TITLE_PT[document.title];
+    if(m&&TITLE_PT[m.content])m.content=TITLE_PT[m.content];
+  }else if(m&&DICT[m.content])m.content=DICT[m.content];
+}
+var toggle=null;
+function ensureToggle(){
+  if(!toggle||!document.body)return;
+  var host=document.querySelector("dialog[open]")||document.body;
+  if(toggle.parentNode!==host)host.appendChild(toggle);
+  toggle.style.position=(host===document.body)?"fixed":"absolute";
+}
+function buildToggle(){
+  var st=document.createElement("style");
+  st.textContent="#caLangToggle{right:12px;bottom:12px;z-index:99999;display:flex;gap:2px;align-items:center;background:rgba(17,17,17,.88);color:#fff;border-radius:999px;padding:4px;font:600 13px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.25)}"+
+  "#caLangToggle button{border:0;background:transparent;color:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;font:inherit;opacity:.65}"+
+  "#caLangToggle button[aria-pressed='true']{background:#fff;color:#111;opacity:1}"+
+  "@media(max-width:860px){#caLangToggle{bottom:74px}}";
+  document.head.appendChild(st);
+  toggle=document.createElement("div");
+  toggle.id="caLangToggle";toggle.setAttribute("role","group");
+  toggle.setAttribute("aria-label",lang==="pt"?"Idioma / Language":"Language / Idioma");
+  ["pt","en"].forEach(function(l){
+    var b=document.createElement("button");
+    b.type="button";b.textContent=l.toUpperCase();
+    b.setAttribute("aria-pressed",lang===l?"true":"false");
+    b.setAttribute("aria-label",l==="pt"?"Português":"English");
+    b.onclick=function(){window.caSetLang(l);};
+    toggle.appendChild(b);
+  });
+  ensureToggle();
+}
+if(lang==="en"){
+  ["alert","confirm","prompt"].forEach(function(name){
+    var orig=window[name];
+    window[name]=function(msg,def){return orig.call(window,tr(String(msg)),def);};
+  });
+}
+var observer=new MutationObserver(function(muts){
+  if(lang==="en"){
+    for(var i=0;i<muts.length;i++){
+      var mu=muts[i];
+      if(mu.type==="characterData")trNode(mu.target);
+      else if(mu.type==="attributes")trEl(mu.target);
+      else for(var j=0;j<mu.addedNodes.length;j++)walk(mu.addedNodes[j]);
+    }
+  }
+  fixTitleMeta();ensureToggle();
+});
+observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,
+  attributes:true,attributeFilter:["placeholder","title","aria-label","open"]});
+document.addEventListener("DOMContentLoaded",function(){
+  if(lang==="en")walk(document.body);
+  fixTitleMeta();buildToggle();
+});
+})();
+</script>
+
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <meta charset="UTF-8">
   <title>Login - PixelGram</title>

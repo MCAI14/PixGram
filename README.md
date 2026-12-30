@@ -1,5 +1,7 @@
 # Pixpixelgram 📸
 
+**English:** Pixpixelgram is the C_A Studios photo social network — real accounts (the same C_A OS account), posts, likes, comments, follows, stories, notifications and direct messages shared across devices. The site is **English by default**; Portuguese browsers get Portuguese, and anyone can switch with the **PT | EN** toggle (or `?lang=en` / `?lang=pt`). The detailed notes below are in Portuguese.
+
 A rede social de fotos da **C_A Studios** — agora **real e partilhada entre aparelhos**.
 
 - **Sessão real:** a mesma conta do C_A OS (Firebase Auth). Quem já tem conta C_A entra com ela; quem não tem cria conta (palavra-passe com 12+ caracteres) e escolhe um nome de utilizador único.

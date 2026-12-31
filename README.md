@@ -24,3 +24,7 @@ As coleções novas (`pixgramProfiles`, `pixgramPosts`, …) só funcionam depoi
 Até lá, o servidor recusa contas/posts do Pixpixelgram (`permission-denied`) e a página avisa isso. O resto do C_A OS não muda.
 
 Parte do ecossistema: [C_A OS](https://jeronymusanonymus.github.io/caoatrevido_os/) · Pixlet (pesquisa e loja) · [C_A Launcher](https://github.com/JeronymusAnonymus/C_A-Launcher). No C_A OS, a app **Pixpixelgram** abre em janela de app e `cao-pixpixelgram perfil <utilizador>` abre direto nesse perfil — a sessão fica guardada no perfil do browser.
+
+## PWA (31 dez 2026)
+
+Instalável como app (manifest + service worker + botão "Instalar app" quando o browser o permite; no iPhone: Partilhar → Adicionar ao ecrã principal). Offline abre a shell/página offline; **nenhum dado privado é guardado em cache** — Firebase e pedidos de dados nunca são intercetados pelo service worker, só a shell estática do próprio site. Ícones SVG (o push por snapshot não leva binários PNG 192/512; se um browser antigo recusar instalar, é esse o limite).
